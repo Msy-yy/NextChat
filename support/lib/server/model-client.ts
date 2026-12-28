@@ -18,30 +18,69 @@ function unavailable(status?: number) {
             : "The provider did not return a valid response. Check the endpoint and try again.";
   return new SupportError(message, 502);
 }
+// Node fetch wraps connection failures in a TypeError. Only use known error
+// codes for decisions. Never pass through the original message or cause.
+function networkCode(error: unknown) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return cause && typeof cause === "object" && "code" in cause ? cause.code : undefined;
+}
+
 async function run(setting: ModelSetting, path: string, params: object, signal?: AbortSignal) {
   const target = setting.url.replace(/\/+$/, "") + "/" + path;
   if (!active(setting) || !allowedTarget(target))
     throw new SupportError("This model is not enabled for the selected endpoint.");
-  const timeout = AbortSignal.timeout(14000);
-  const timer = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  try {
-    const response = await fetch(target, {
-      method: "POST",
-      redirect: "error",
-      cache: "no-store",
-      signal: timer,
-      headers: { Authorization: "Bearer " + setting.key, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: setting.model, ...params }),
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw unavailable(response.status);
+  const gateway = providerOf(setting) === "custom" && path === "chat/completions";
+  const body = JSON.stringify({ model: setting.model, ...params });
+  for (let attempt = 0; ; attempt++) {
+    const timeout = AbortSignal.timeout(14000);
+    const timer = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    let response: Response | undefined;
+    try {
+      timer.throwIfAborted();
+      response = await fetch(target, {
+        method: "POST",
+        redirect: "error",
+        cache: "no-store",
+        signal: timer,
+        headers: { Authorization: "Bearer " + setting.key, "Content-Type": "application/json" },
+        body,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw unavailable(response.status);
+      }
+      return await response.json();
+    } catch (error) {
+      if (error instanceof SupportError) throw error;
+      if (timer.aborted)
+        throw new SupportError("Provider request timed out. Please try again.", 504);
+      if (response) {
+        if (error instanceof SyntaxError)
+          throw new SupportError(
+            "The provider returned invalid JSON. Check the API base URL and version path.",
+            502,
+          );
+        throw unavailable();
+      }
+      // Allow one reconnect only when the POST could not have been sent.
+      // A dropped socket, HTTP error or slow completion may already be billable.
+      const code = networkCode(error);
+      if (gateway && attempt === 0 && (code === "UND_ERR_CONNECT_TIMEOUT" || code === "EAI_AGAIN"))
+        continue;
+      if (code === "UND_ERR_CONNECT_TIMEOUT")
+        throw new SupportError(
+          "Connection to the provider timed out. Check access from the deployment region.",
+          504,
+        );
+      if (code === "EAI_AGAIN" || code === "ENOTFOUND")
+        throw new SupportError(
+          "The server could not resolve the provider hostname. Check the API base URL.",
+          502,
+        );
+      if (code === "ECONNRESET" || code === "UND_ERR_SOCKET")
+        throw new SupportError("The provider connection closed before a response arrived.", 502);
+      throw unavailable();
     }
-    return await response.json();
-  } catch (error) {
-    if (error instanceof SupportError) throw error;
-    if (timer.aborted) throw new SupportError("Provider request timed out. Please try again.", 504);
-    throw unavailable();
   }
 }
 
@@ -141,19 +180,23 @@ export async function structured<T extends Task>(
       signal,
     );
     const choice = data?.choices?.[0];
+    if (choice?.message?.refusal || choice?.finish_reason === "content_filter")
+      throw new SupportError("The model declined the request or filtered the response.", 502);
+    if (choice?.finish_reason === "length")
+      throw new SupportError("The model reached its token limit before finishing.", 502);
     if (
       data?.error ||
-      choice?.message?.refusal ||
+      choice?.message?.tool_calls?.length ||
       (choice?.finish_reason && choice.finish_reason !== "stop")
     )
       throw unavailable();
     output = choice?.message?.content;
   }
-  if (typeof output !== "string" || output.length > 32000) throw unavailable();
   try {
+    if (typeof output !== "string" || output.length > 32000) throw unavailable();
     return tasks[task].parse(JSON.parse(output)) as z.output<(typeof tasks)[T]>;
   } catch {
-    throw unavailable();
+    throw new SupportError("The model did not return the required JSON structure.", 502);
   }
 }
 
