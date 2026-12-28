@@ -60,9 +60,14 @@ async function remote() {
 }
 
 export async function read<T>(seed: () => T): Promise<T> {
-  const row = database
-    ? (await (await remote())`SELECT body FROM unitree_preview WHERE id=1`)[0]
-    : local().prepare("SELECT body FROM unitree_preview WHERE id=1").get();
+  if (database) {
+    // Keep the awaited client separate from the tagged template. The production
+    // minifier can otherwise drop the parentheses and call the Promise as a tag.
+    const sql = await remote();
+    const [row] = await sql`SELECT body FROM unitree_preview WHERE id=1`;
+    return row ? JSON.parse(row.body as string) : seed();
+  }
+  const row = local().prepare("SELECT body FROM unitree_preview WHERE id=1").get();
   return row ? JSON.parse(row.body as string) : seed();
 }
 

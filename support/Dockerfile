@@ -19,6 +19,8 @@ COPY --from=build /app/LICENSE ./LICENSE
 RUN mkdir -p /app/.data /app/.next/cache && chown node:node /app/.data /app/.next/cache
 USER node
 EXPOSE 3000
+# The home page is static. Probe the catalog so a failed database read also
+# causes the container to report an unhealthy state.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/api/support',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'catalog',data:{}})}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
 CMD ["node", "server.js"]
