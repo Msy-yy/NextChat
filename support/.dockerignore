@@ -1,0 +1,25 @@
+# Allow-list only the sources consumed by the standalone build.
+**
+!package.json
+!package-lock.json
+!next.config.mjs
+!tsconfig.json
+!LICENSE
+!app/
+!app/**
+!lib/
+!lib/**
+!scripts/
+!scripts/prepare.mjs
+!public/
+!public/**
+public/workers/
+**/.env*
+**/node_modules/
+**/.data/
+**/tests/
+**/*.test.*
+**/*.spec.*
+**/*.pem
+**/*.key
+**/*.sqlite*

@@ -1,0 +1,127 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import postgres from "postgres";
+
+/**
+ * The preview dataset is deliberately small. One atomic, versioned workspace
+ * document means the release pointer, its snapshot and audit commit together.
+ * PostgreSQL locks the row across replicas. No network inference in a transaction.
+ */
+const database = process.env.DATABASE_URL;
+const ephemeral = !database && !!process.env.VERCEL;
+export const storage = database
+  ? "PostgreSQL"
+  : ephemeral
+    ? "Temporary preview · resets on instance restart"
+    : "SQLite · local persistent storage";
+
+const stateTable =
+  "CREATE TABLE IF NOT EXISTS unitree_preview (id INTEGER PRIMARY KEY, body TEXT NOT NULL)";
+const rateTable =
+  "CREATE TABLE IF NOT EXISTS unitree_rate (id TEXT PRIMARY KEY, expires BIGINT NOT NULL, hits INTEGER NOT NULL)";
+let db: DatabaseSync | undefined;
+function local() {
+  if (db) return db;
+  const dir = ephemeral
+    ? "/tmp/unitree-support"
+    : process.env.SUPPORT_DATA_DIR || join(process.cwd(), ".data");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = new DatabaseSync(join(dir, "preview.sqlite"));
+  file.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;");
+  file.exec(stateTable);
+  file.exec(rateTable);
+  db = file;
+  return file;
+}
+
+let pool: ReturnType<typeof postgres> | undefined;
+let ready: Promise<unknown> | undefined;
+async function remote() {
+  const sql = (pool ??= postgres(database!, {
+    max: 3,
+    idle_timeout: 15,
+    connect_timeout: 8,
+    prepare: false,
+  }));
+  ready ??= sql
+    .begin(async (tx) => {
+      // Concurrent serverless cold starts can race the first CREATE TABLE.
+      await tx`SELECT pg_advisory_xact_lock(884318522)`;
+      await tx.unsafe(stateTable);
+      await tx.unsafe(rateTable);
+    })
+    .catch((error) => {
+      ready = undefined;
+      throw error;
+    });
+  await ready;
+  return sql;
+}
+
+export async function read<T>(seed: () => T): Promise<T> {
+  const row = database
+    ? (await (await remote())`SELECT body FROM unitree_preview WHERE id=1`)[0]
+    : local().prepare("SELECT body FROM unitree_preview WHERE id=1").get();
+  return row ? JSON.parse(row.body as string) : seed();
+}
+
+export async function mutate<T, R>(seed: () => T, change: (doc: T) => R): Promise<R> {
+  if (database) {
+    const sql = await remote();
+    const result = await sql.begin(async (tx) => {
+      // Serialize first creation as well as edits. Do not insert a second seed.
+      await tx`SELECT pg_advisory_xact_lock(884318523)`;
+      const [row] = await tx`SELECT body FROM unitree_preview WHERE id=1 FOR UPDATE`;
+      const doc: T = row ? JSON.parse(row.body) : seed();
+      const value = change(doc);
+      await tx`INSERT INTO unitree_preview (id,body) VALUES (1,${JSON.stringify(doc)})
+        ON CONFLICT(id) DO UPDATE SET body=EXCLUDED.body`;
+      return { value };
+    });
+    return result.value;
+  }
+  const file = local();
+  file.exec("BEGIN IMMEDIATE");
+  try {
+    const row = file.prepare("SELECT body FROM unitree_preview WHERE id=1").get();
+    const doc: T = row ? JSON.parse(row.body as string) : seed();
+    const result = change(doc);
+    file
+      .prepare("INSERT OR REPLACE INTO unitree_preview (id, body) VALUES(1, ?)")
+      .run(JSON.stringify(doc));
+    file.exec("COMMIT");
+    return result;
+  } catch (error) {
+    file.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+// Fixed-window counters contain only a keyed digest, expiry and count.
+export async function withinRate(id: string, limit: number, seconds: number) {
+  const now = Date.now();
+  const until = now + 1000 * seconds;
+  if (database) {
+    const sql = await remote();
+    const [row] = await sql`INSERT INTO unitree_rate (id, expires, hits) VALUES (${id}, ${until}, 1)
+      ON CONFLICT (id) DO UPDATE SET
+        hits=CASE WHEN unitree_rate.expires<=${now} THEN 1 ELSE unitree_rate.hits+1 END,
+        expires=CASE WHEN unitree_rate.expires<=${now} THEN ${until} ELSE unitree_rate.expires END
+      RETURNING hits`;
+    if (Number(row.hits) === 1) await sql`DELETE FROM unitree_rate WHERE expires <= ${now}`;
+    return Number(row.hits) <= limit;
+  }
+  const file = local();
+  const row = file
+    .prepare(
+      `INSERT INTO unitree_rate (id, expires, hits) VALUES (?,?,1)
+    ON CONFLICT(id) DO UPDATE SET
+      hits=CASE WHEN expires<=? THEN 1 ELSE hits+1 END,
+      expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END
+    RETURNING hits`,
+    )
+    .get(id, until, now, now)!;
+  if (Number(row.hits) === 1) file.prepare("DELETE FROM unitree_rate WHERE expires <= ?").run(now);
+  return Number(row.hits) <= limit;
+}

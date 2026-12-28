@@ -1,0 +1,16 @@
+# Find a robot nickname
+Products: R1, G1, Go2
+Keywords: nickname, display name, custom label
+Summary: The sample device card shows the robot nickname under its model.
+1. Open the demo app's Devices tab.
+2. Select the card for the robot.
+3. Read the nickname below the model label.
+
+# Find the demo activity report
+Products: R1, Go2
+Keywords: activity report, activity history, demo report
+Code: DEMO-317
+Summary: In the simulated app, the activity report is a read-only summary.
+1. Open the demo app's Activity tab.
+2. Select Report.
+3. Check that the date matches the selected session.

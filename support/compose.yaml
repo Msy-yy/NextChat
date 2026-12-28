@@ -1,0 +1,54 @@
+name: unitree-support
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
+    environment:
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
+      SESSION_SECRET: "${SESSION_SECRET:?Set a stable SESSION_SECRET in .env}"
+      DATABASE_URL: postgresql://support@database:5432/support
+      # postgres.js reads PGPASSWORD directly, including URL-reserved characters.
+      PGPASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      APP_ORIGIN: "${APP_ORIGIN:-}"
+      TRUST_PROXY: "${TRUST_PROXY:-0}"
+      AI_IMPORT: "${AI_IMPORT:-0}"
+      MODEL_ALLOWED_HOSTS: "${MODEL_ALLOWED_HOSTS:-}"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - web
+      - storage
+  database:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: support
+      POSTGRES_USER: support
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - storage
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "support", "-d", "support", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres-data:
+
+networks:
+  web:
+  storage:
+    internal: true

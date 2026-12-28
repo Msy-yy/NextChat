@@ -1,3 +1,5 @@
+> **[Unitree Support · English preview](./support/README.md)** — Run and deploy the support portal from `support/`. The root project remains NextChat.
+
 <div align="center">
 
 <a href='https://nextchat.club'>

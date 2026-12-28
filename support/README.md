@@ -1,0 +1,70 @@
+# Unitree Support · English preview
+
+Run this app from `support/`. The repository root still runs the original NextChat application. This separate Next.js entry point reuses NextChat's chat cancellation controller and adapts its client-side image handling. Its server handles all knowledge access so the customer bundle never needs administrator credentials or the internal library.
+
+**Use fictional data only.** The included procedures describe a simulated mobile app. Never use them to operate or repair hardware. This preview contains no customer documents or live contact destinations.
+
+## Local setup
+
+Use Node.js 24 and npm. From the repository root run the following commands.
+
+```sh
+cd support
+npm ci
+cp .env.example .env.local
+```
+
+Set `ADMIN_PASSWORD` and a separate, stable `SESSION_SECRET` in the copied file. Generate each value independently with `openssl rand -hex 32`. Keep the file private. An empty password disables admin login. Then run `npm run dev`.
+
+Open [the customer page](http://localhost:3000/) and [the admin console](http://localhost:3000/admin) in separate tabs. No account is needed for chat. To check the production build locally, stop the development server and run the following commands.
+
+```sh
+npm test
+npm run typecheck
+npm run build
+npm start
+```
+
+The development and build scripts copy the English OCR and PDF workers from npm into an ignored local directory. Use a modern browser on localhost or HTTPS.
+
+## Try a support session
+
+| Enter in a new chat | Expected result |
+| --- | --- |
+| `How do I upload logs?` | Choose a model, then Device logs or App logs. Open the illustrated guide alongside chat on desktop or in the mobile panel. |
+| `Go2 won't connect` | Select the affected connection. Walk through the checkpoints or choose Still unresolved. |
+| `G1 DEMO-104` | Match the sample error. A clear English screenshot containing the same text also works. Check the extracted text before sending. |
+| `R1 DEMO-999` | Offer human support and log a redacted issue in the admin console. |
+
+Contact support displays Email, WhatsApp, WeChat and Support ticket. All four start disconnected. An administrator can configure a mail address, international number, WeChat ID and HTTPS portal under **Contact channels**. Customers initiate contact. The app never sends messages or opens tickets automatically.
+
+## Publish a sample guide
+
+1. Open **Documents** and download [Sample SOPs](./public/sample-sops.txt). Select **Import document**, choose that file and preview its two sections.
+2. Set visibility to **Public after publishing** and import the drafts. Internal is the default. Check the source, product assignments, warning, steps and visibility. Adjust either guide in **Guides** and save changes.
+3. In a new customer chat, `R1 DEMO-317` should still return a handoff. In **Guides**, select the activity report draft, **Mark reviewed**, then **Publish**. Each action requires confirmation.
+4. Ask `R1 DEMO-317` in a new chat to see the newly published steps. Select **Unpublish**, then repeat the query to verify withdrawal. In **Unresolved issues**, review the grouped reports.
+5. Editing a published public guide creates a draft while the previous release stays available. Marking it internal revokes public access. Restoring a prior revision always creates a new draft for review.
+
+The document importer supports text PDFs, DOCX, Markdown, TXT and pasted text. Use one `#` heading per problem, supported product names or IDs in `Products`, optional `Keywords`, `Code`, `Summary`, `Warning`, and numbered steps. The importer retains extracted text, source name and section in the private workspace. It does not archive the original binary or extract embedded images. Add step images in the editor. Scans need text extraction beforehand. Import at most 50 sections or 350,000 characters per batch.
+
+## Deployment and storage
+
+- **Vercel** · Choose Next.js, set the Root Directory to `support` and Node.js to 24.x. Use the default npm build. Set the two private environment variables above in Preview. Leave `APP_ORIGIN` blank for changing preview URLs. Use a dedicated `DATABASE_URL` pointing at a managed PostgreSQL database for shared persistence. Never put credentials in variables prefixed with `NEXT_PUBLIC_`.
+- **Temporary Vercel sessions** · Without a database URL, Vercel uses SQLite in the instance's temporary directory. Cold starts or another instance may show fresh sample data. Changes are shared by visitors on the same instance. Do not enter real data or keys. Use PostgreSQL before multi-user review.
+- **Local** · Without a database URL, SQLite is stored under `.data/`, configurable through `SUPPORT_DATA_DIR`.
+- **Docker Compose** · From `support/`, copy `.env.example` to `.env`, set independent values for `ADMIN_PASSWORD`, `SESSION_SECRET` and `POSTGRES_PASSWORD`, then run `docker compose up -d --build`. The app binds to 127.0.0.1 on port 3000 by default. PostgreSQL 17 uses a named volume on a private network. Run `docker compose down` to stop. Keep the volume and back up the database and session secret securely. Set `APP_ORIGIN` to the exact HTTPS origin behind a reverse proxy. Enable `TRUST_PROXY` only if that proxy rewrites X-Real-IP.
+
+The preview stores a small versioned workspace atomically, including history and illustration data. The API caps request bodies at 4 MB. Plan separate asset storage and paginated queries before importing a production corpus. Start production with a clean data store and remove the sample seeds and public sample file before loading approved content.
+
+## Matching and privacy
+
+- The server filters live public revisions by active product and matches explicit codes, titles, synonyms and keywords. Ambiguity triggers a question. Unmatched, risky or unsuccessful cases lead to contact options. Handoffs keep topic labels, model, reason, count and time rather than transcripts or photos. The issue queue is capped at 300 groups and expires after 90 days of inactivity.
+- By default, screenshots are read locally with English OCR. Only confirmed text is sent. Chat history is held in tab memory. The admin console requires a signed HttpOnly session. Model credentials are encrypted at rest with a key derived from the server secret.
+- Model use is optional and off by default. Allow only approved HTTPS hosts in `MODEL_ALLOWED_HOSTS` and configure each role under **AI models**. Chat and vision use OpenAI-compatible `chat/completions` with JSON responses. Embeddings use `embeddings`. Reranking uses `rerank` with a results array. Providers may receive query text, public topic labels or the uploaded image for their enabled role. Semantic suggestions require customer confirmation. Instructions always come from a released guide.
+- Set `AI_IMPORT=1` only after approving transmission of extracted source text to the chat provider. Optional topic splitting and keyword suggestions still require human review. With no provider, section parsing runs locally.
+- The nine initial model entries are examples. Add and enable models under **Products** and assign their guides explicitly. Company sign-in, serial-number lookup, external knowledge sync and automatic ticket creation are future integrations.
+
+## Credits
+
+NextChat code retains its [MIT license](./LICENSE). The [Unitree wordmark](https://www.unitree.com/images/0079f8938336436e955ea3a98c4e1e59.svg) and [Go2 image](https://www.unitree.com/images/b38e5a46270a40b2889b9b60a6388519_214x202.png) are Unitree brand assets from the [official site](https://www.unitree.com/go2). Confirm branding approval before a public launch.
