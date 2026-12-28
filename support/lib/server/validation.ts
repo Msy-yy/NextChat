@@ -74,6 +74,7 @@ const entry = z.object({
   status: z.enum(["draft", "reviewed", "published", "withdrawn"]),
 });
 const settings = z.object({
+  provider: z.enum(["openai", "qwen", "deepseek", "custom"]).optional(),
   url: cleanUrl.refine(
     (s) => !s || !/[?#]/.test(s),
     "Model URLs cannot include query strings or fragments.",
@@ -154,6 +155,11 @@ export const schema = {
         .refine((s) => !s || /^\+?\d{7,15}$/.test(s), "Enter a WhatsApp number with country code."),
     }),
   }),
+  testModel: z.object({
+    role: z.enum(["chat", "vision", "embedding", "rerank"]),
+    setting: settings,
+  }),
+  testTurn: z.object({ mode: z.enum(["private", "published"]), turn: z.unknown() }),
   models: z.object({
     settings: z.object({
       chat: settings,

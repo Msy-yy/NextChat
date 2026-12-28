@@ -1,7 +1,8 @@
 import { products, entries } from "../seed";
 import type { AdminState, Entry, Guide, ModelRole, ModelSetting, Settings } from "../types";
 import { mutate, read, storage } from "./persistence";
-import { reveal, seal, SupportError } from "./security";
+import { approvedHosts, prepareSetting, unlockSetting } from "./model-config";
+export { active } from "./model-config";
 
 export type Workspace = AdminState & {
   live: Record<string, number>;
@@ -66,6 +67,7 @@ export function adminView(state: Workspace): AdminState {
     contacts,
     storage,
     audit,
+    allowedHosts: approvedHosts(),
     settings: mapSettings((role) => {
       const { key, ...visible } = settings[role];
       return { ...visible, configured: !!key };
@@ -113,56 +115,21 @@ export function released(state: Workspace) {
   return { products, guides };
 }
 
-function allowedTarget(value: string) {
-  try {
-    const url = new URL(value);
-    const enabled = (process.env.MODEL_ALLOWED_HOSTS || "")
-      .toLowerCase()
-      .split(",")
-      .map((h) => h.trim());
-    return (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      !url.search &&
-      !url.hash &&
-      enabled.includes(url.host.toLowerCase())
-    );
-  } catch {
-    return false;
-  }
+// Only for an authenticated test. Never pass these projections to the provider matchers.
+export function testCorpus(state: Workspace) {
+  const products = state.products.filter((p) => p.active);
+  const active = new Set(products.map((p) => p.id));
+  const guides = state.entries.flatMap((entry) => {
+    const allowed = entry.products.filter((id) => active.has(id));
+    if (entry.status === "withdrawn" || (entry.products.length && !allowed.length)) return [];
+    return [project(entry, allowed)];
+  });
+  return { products, guides };
 }
 
 export function saveSettings(previous: Settings, incoming: Settings) {
-  return mapSettings((role) => {
-    const { model, url, key, enabled, configured } = incoming[role];
-    const retained =
-      previous[role].url === url && configured !== false ? previous[role].key : undefined;
-    const stored = key ? seal(key, role + ":" + url) : retained;
-    if (enabled && (!url || !model || !stored)) {
-      throw new SupportError("Enter an endpoint, model and key before enabling " + role + ".");
-    }
-    if (enabled && !allowedTarget(url)) {
-      throw new SupportError("The " + role + " endpoint must be approved in MODEL_ALLOWED_HOSTS.");
-    }
-    return { model, url, enabled, key: stored };
-  });
+  return mapSettings((role) => prepareSetting(role, previous[role], incoming[role]));
 }
-
-export function active(setting: ModelSetting) {
-  return setting.enabled && !!setting.key && !!setting.model && allowedTarget(setting.url);
-}
-
 export function modelAccess(settings: Settings): Settings {
-  return mapSettings((role) => {
-    const item = settings[role];
-    const enabled = active(item);
-    return {
-      model: item.model,
-      url: item.url,
-      enabled,
-      configured: enabled,
-      key: enabled ? reveal(item.key!, role + ":" + item.url) : undefined,
-    };
-  });
+  return mapSettings((role) => unlockSetting(role, settings[role]));
 }

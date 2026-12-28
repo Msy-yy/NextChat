@@ -20,6 +20,8 @@ const stateTable =
   "CREATE TABLE IF NOT EXISTS unitree_preview (id INTEGER PRIMARY KEY, body TEXT NOT NULL)";
 const mediaTable =
   "CREATE TABLE IF NOT EXISTS unitree_media (id TEXT PRIMARY KEY, jpeg TEXT NOT NULL)";
+const vectorTable =
+  "CREATE TABLE IF NOT EXISTS unitree_vectors (id TEXT PRIMARY KEY, embedding BYTEA NOT NULL)";
 const rateTable =
   "CREATE TABLE IF NOT EXISTS unitree_rate (id TEXT PRIMARY KEY, expires BIGINT NOT NULL, hits INTEGER NOT NULL)";
 let db: DatabaseSync | undefined;
@@ -37,6 +39,7 @@ function local() {
   file.exec(stateTable);
   file.exec(rateTable);
   file.exec(mediaTable);
+  file.exec(vectorTable);
   db = file;
   return file;
 }
@@ -57,6 +60,7 @@ async function remote() {
       await tx.unsafe(stateTable);
       await tx.unsafe(rateTable);
       await tx.unsafe(mediaTable);
+      await tx.unsafe(vectorTable);
     })
     .catch((error) => {
       ready = undefined;
@@ -159,4 +163,41 @@ export async function getIllustration(id: string) {
     jpeg = local().prepare("SELECT jpeg FROM unitree_media WHERE id=?").get(id)?.jpeg;
   }
   return typeof jpeg === "string" ? Buffer.from(jpeg, "base64") : null;
+}
+
+// This cache never stores input text or model configuration. Resolve only the
+// fingerprints of currently eligible, public guides, never enumerate old rows.
+export async function readVectors(ids: string[]): Promise<Map<string, Buffer>> {
+  const result = new Map<string, Buffer>();
+  for (let i = 0; i < ids.length; i += 256) {
+    const keys = ids.slice(i, i + 256);
+    if (database) {
+      const sql = await remote();
+      const rows = await sql`SELECT id, embedding FROM unitree_vectors WHERE id IN ${sql(keys)}`;
+      for (const row of rows) result.set(row.id, row.embedding);
+    } else {
+      const marks = keys.map(() => "?").join(",");
+      const rows = local()
+        .prepare(`SELECT id, embedding FROM unitree_vectors WHERE id IN (${marks})`)
+        .all(...keys);
+      for (const row of rows) result.set(String(row.id), Buffer.from(row.embedding as Uint8Array));
+    }
+  }
+  return result;
+}
+
+export async function writeVectors(batch: { id: string; embedding: Buffer }[]) {
+  if (!batch.length) return;
+  if (database) {
+    const sql = await remote();
+    // Consistent row order avoids deadlocks on overlapping serverless batches.
+    const rows = [...batch].sort((a, b) => a.id.localeCompare(b.id));
+    await sql`INSERT INTO unitree_vectors ${sql(rows, "id", "embedding")}
+      ON CONFLICT(id) DO UPDATE SET embedding=excluded.embedding`;
+  } else {
+    const values = batch.map(() => "(?,?)").join(",");
+    local()
+      .prepare(`INSERT OR REPLACE INTO unitree_vectors (id,embedding) VALUES ${values}`)
+      .run(...batch.flatMap((row) => [row.id, row.embedding]));
+  }
 }

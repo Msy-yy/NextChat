@@ -1,4 +1,4 @@
-// Deterministic preview matcher. The server supplies released public snapshots.
+// Deterministic SOP matcher. The server supplies released public snapshots.
 // A model may extract more search text, but only a matching guide supplies instructions.
 import type { Context, Entry, Guide, Product, Reply, Turn } from "./types";
 
@@ -73,6 +73,16 @@ function parseModels(text: string, products: Product[]) {
     remaining = remaining.split(match).join(" ");
   }
   return { ids: [...ids], remaining: remaining.trim() };
+}
+
+// Only strip actual product aliases. An unknown explicit fault code must never
+// be mapped to a similar-looking published procedure by a semantic search.
+export function searchPhrase(text: string, products: Product[]) {
+  const { remaining } = parseModels(normalize(text), products);
+  const compact = remaining.replace(/\b([a-z]+) (\d{2,})\b/g, "$1$2");
+  return /\b(?:[a-z]+\d+\w*|(?:code|error) ?\d+|\d{3,})\b|\berror code\b/.test(compact)
+    ? ""
+    : remaining;
 }
 
 const stop = new Set(
@@ -265,6 +275,11 @@ const safety =
   /\b(smok\w*|overheat\w*|very hot|too hot|on fire|burn\w*|sparks?|swoll\w*|swelling|leaking|damage\w*|danger\w*|emergency|injur\w*|disassembl\w*|dismantl\w*|repair\w*|rewir\w*|calibrat\w*|take apart|bypass|disable safety|factory reset|uncontrolled|unexpected (?:movement|motion)|abnormal (?:movement|motion)|wont stop|cannot stop|out of control)\b/;
 const human =
   /\b(human|agent|person|technician|representative|customer service|contact|technical support|talk to support|live support|phone number|whatsapp|wechat)\b/;
+export function requiresHandoff(turn: Turn) {
+  const text = normalize(turn.text);
+  return turn.action === "contact" || human.test(text) || safety.test(text);
+}
+
 const choices: Record<string, string> = {
   "app-logs": "App logs",
   "device-logs": "Device logs",
@@ -335,7 +350,7 @@ function followUp(
 }
 
 export function reply(
-  turn: Turn & { suggestedGuide?: string },
+  turn: Turn & { askProduct?: boolean },
   products: Product[],
   guides: Guide[],
 ): Reply {
@@ -437,9 +452,17 @@ export function reply(
     ? candidates(pending, eligible).filter((g) => g.id === picked)
     : candidates(question, eligible);
   if (!matches.length) {
+    if (turn.askProduct && !product && eligible.some((g) => g.products.length)) {
+      return ask(
+        "Which model are you using?",
+        modelChoices(active.filter((p) => eligible.some((g) => applies(g, p.id)))),
+      );
+    }
     // A server-side semantic suggestion is not evidence. Show only the title,
     // then re-run matching on the user's confirmed title, not the failed query.
-    const suggested = product && eligible.find((g) => g.id === turn.suggestedGuide);
+    const suggested = eligible.find(
+      (g) => (product || !g.products.length) && g.id === turn.suggestedGuide,
+    );
     if (suggested && !turn.action) {
       const title = suggested.title;
       return {

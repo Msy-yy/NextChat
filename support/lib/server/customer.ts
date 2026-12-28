@@ -19,6 +19,7 @@ export async function catalog(): Promise<Catalog> {
     products: state.products.filter((p) => p.active),
     contacts: state.contacts,
     vision: active(state.settings.vision),
+    aiText: [state.settings.chat, state.settings.embedding, state.settings.rerank].some(active),
     live: isLive,
     topics: isLive
       ? [

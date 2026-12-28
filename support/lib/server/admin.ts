@@ -1,4 +1,7 @@
-import { enrichDrafts } from "../inference";
+import { enrichDrafts, infer, privateSearch } from "../inference";
+import { reply } from "../engine";
+import { prepareSetting, unlockSetting } from "./model-config";
+import { probe } from "./model-client";
 import type { Entry, Product } from "../types";
 import { SupportError, digest } from "./security";
 import { parse, schema } from "./validation";
@@ -8,6 +11,8 @@ import {
   loadWorkspace,
   modelAccess,
   saveSettings,
+  released,
+  testCorpus,
   updateWorkspace,
   type Workspace,
 } from "./workspace";
@@ -195,6 +200,36 @@ function apply(state: Workspace, op: string, data: unknown) {
 }
 
 export async function administrativeOperation(op: string, data: unknown, token: string) {
+  if (op === "testModel" || op === "testTurn") {
+    const snapshot = await loadWorkspace();
+    assertAdmin(snapshot, token);
+    if (op === "testModel") {
+      const { role, setting } = parse(schema.testModel, data);
+      const prepared = prepareSetting(role, snapshot.settings[role], { ...setting, enabled: true });
+      return probe(role, unlockSetting(role, prepared));
+    }
+    const request = parse(schema.testTurn, data);
+    const turn = parse(schema.turn, request.turn);
+    const settings = modelAccess(snapshot.settings);
+    const internal = request.mode === "private";
+    if (
+      !settings.chat.enabled &&
+      !settings.vision.enabled &&
+      (internal || (!settings.embedding.enabled && !settings.rerank.enabled))
+    )
+      throw new SupportError("Enable and save a model in AI models first.");
+    if (turn.image && !settings.vision.enabled)
+      throw new SupportError("Enable Vision before sending an image.");
+    const corpus = internal ? testCorpus : released;
+    const { products, guides } = corpus(snapshot);
+    const diagnostics: string[] = [];
+    const search = internal ? privateSearch : infer;
+    const input = await search(turn, products, guides, settings, diagnostics);
+    const fresh = await loadWorkspace();
+    assertAdmin(fresh, token);
+    const current = corpus(fresh);
+    return { reply: reply(input, current.products, current.guides), diagnostics };
+  }
   if (op === "admin" || (op === "import" && process.env.AI_IMPORT === "1")) {
     const snapshot = await loadWorkspace();
     assertAdmin(snapshot, token);

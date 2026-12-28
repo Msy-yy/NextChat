@@ -66,6 +66,7 @@ export async function POST(req: NextRequest) {
       return response;
     }
     if (!admin) throw new SupportError("Please sign in to manage the workspace.", 401);
+    if (op === "testModel" || op === "testTurn") await rate(req, "admin-ai", 30, 60, admin.id);
     return json(await administrativeOperation(op, data, admin.id));
   } catch (error) {
     if (error instanceof SupportError) {

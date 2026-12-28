@@ -40,7 +40,9 @@ export type Issue = {
 };
 export type Contacts = { email: string; whatsapp: string; wechat: string; ticket: string }; // email, phone, WeChat ID, https URL
 export type ModelRole = "chat" | "vision" | "embedding" | "rerank";
+export type ProviderId = "openai" | "qwen" | "deepseek" | "custom";
 export type ModelSetting = {
+  provider?: ProviderId;
   url: string;
   model: string;
   configured?: boolean;
@@ -49,6 +51,7 @@ export type ModelSetting = {
 };
 export type Settings = Record<ModelRole, ModelSetting>;
 export type AdminState = {
+  allowedHosts?: string[];
   live?: Record<string, number>;
   products: Product[];
   entries: Entry[];
@@ -63,6 +66,7 @@ export type Catalog = {
   products: Product[];
   contacts: Contacts;
   vision: boolean;
+  aiText?: boolean;
   live: boolean;
   topics: string[];
 };
@@ -108,14 +112,20 @@ export type Requests = {
   product: { product: Product };
   contacts: { contacts: Contacts };
   models: { settings: Settings };
+  testModel: { role: ModelRole; setting: ModelSetting };
+  testTurn: { mode: "private" | "published"; turn: Turn };
   issue: { id: string; status: Issue["status"] };
 };
-export type Result<K extends keyof Requests> = K extends "catalog"
-  ? Catalog
-  : K extends "turn"
-    ? Reply
-    : K extends "guide"
-      ? { guide: Guide; related: Guide[] }
-      : K extends "logout"
-        ? { ok: true }
-        : AdminState;
+export type Result<K extends keyof Requests> = K extends "testModel"
+  ? { ok: true; latencyMs: number }
+  : K extends "testTurn"
+    ? { reply: Reply; diagnostics: string[] }
+    : K extends "catalog"
+      ? Catalog
+      : K extends "turn"
+        ? Reply
+        : K extends "guide"
+          ? { guide: Guide; related: Guide[] }
+          : K extends "logout"
+            ? { ok: true }
+            : AdminState;

@@ -876,6 +876,11 @@ export default function Support() {
             Chat history stays in this tab until you start a new chat or refresh. Unresolved issues
             may be logged as redacted summaries for review.
           </p>
+          {catalog?.aiText && (
+            <p>
+              Approved AI providers may process your question to find a matching published guide.
+            </p>
+          )}
           <p>
             {catalog?.vision
               ? "Image analysis is enabled. Images may be processed by the configured vision provider."

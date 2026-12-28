@@ -3,21 +3,16 @@
 import { useState, type FormEvent } from "react";
 import {
   AtSign,
-  BrainCircuit,
-  CircleCheck,
-  Eye,
-  ListOrdered,
   MessageCircle,
   MessageSquare,
   Package,
   Pencil,
   Plus,
   Save,
-  ScanSearch,
   Ticket,
   type LucideIcon,
 } from "lucide-react";
-import type { Contacts, ModelRole, ModelSetting, Product } from "../../lib/types";
+import type { Contacts, Product } from "../../lib/types";
 import { splitTags, useAdmin, useUnsaved } from "./context";
 import { Button, Empty, Header, Modal, Notice, SearchBox } from "./ui";
 
@@ -322,150 +317,4 @@ export function ContactsPage() {
   );
 }
 
-const roles: { id: ModelRole; title: string; description: string; icon: LucideIcon }[] = [
-  {
-    id: "chat",
-    title: "Chat",
-    description: "Interpret questions and assist with draft extraction.",
-    icon: BrainCircuit,
-  },
-  {
-    id: "vision",
-    title: "Vision",
-    description: "Read text and codes from customer images.",
-    icon: Eye,
-  },
-  {
-    id: "embedding",
-    title: "Embedding",
-    description: "Find guides with similar meaning.",
-    icon: ScanSearch,
-  },
-  {
-    id: "rerank",
-    title: "Reranking",
-    description: "Order candidate guides by relevance.",
-    icon: ListOrdered,
-  },
-];
-
-export function ModelsPage() {
-  const { state, commit, busy, error } = useAdmin();
-  const [settings, setSettings] = useState(state.settings);
-  const dirty = JSON.stringify(settings) !== JSON.stringify(state.settings);
-  useUnsaved(dirty);
-  function update(id: ModelRole, patch: Partial<ModelSetting>) {
-    setSettings((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
-  }
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const saved = await commit("models", { settings }, "Model settings saved.");
-    if (saved) setSettings(saved.settings);
-  }
-  return (
-    <form onSubmit={submit} data-unsaved={dirty}>
-      <Header
-        title="AI models"
-        subtitle="Configure the provider for each role. Leave a role disabled to use the built-in fallback."
-      />
-      <div className="ua-stack">
-        <p className="ua-info">
-          Enabled providers may receive customer data for their assigned role. Use HTTPS and an
-          approved host in <code>MODEL_ALLOWED_HOSTS</code>. Saved keys stay on the server. Changing
-          an endpoint clears its saved key.
-        </p>
-        <div className="ua-grid">
-          {roles.map(({ id, title, description, icon: Icon }) => {
-            const item = settings[id];
-            const hasKey = item.configured && item.url === state.settings[id].url;
-            return (
-              <section className="ua-panel ua-pad ua-stack" key={id}>
-                <div>
-                  <div className="ua-spread">
-                    <div className="ua-actions">
-                      <span className="ua-icon">
-                        <Icon size={19} />
-                      </span>
-                      <h2>{title}</h2>
-                    </div>
-                    <label className="ua-check">
-                      <input
-                        type="checkbox"
-                        disabled={busy}
-                        checked={item.enabled}
-                        aria-label={`Enable ${title}`}
-                        onChange={(e) => update(id, { enabled: e.target.checked })}
-                      />
-                      Enabled
-                    </label>
-                  </div>
-                  <p className="ua-muted" style={{ marginTop: 12 }}>
-                    {description}
-                  </p>
-                </div>
-                <label className="ua-field">
-                  Endpoint URL
-                  <input
-                    type="url"
-                    placeholder="https://provider.example/v1"
-                    disabled={busy}
-                    required={item.enabled}
-                    value={item.url}
-                    onChange={(e) => update(id, { url: e.target.value })}
-                  />
-                </label>
-                <label className="ua-field">
-                  Model ID
-                  <input
-                    placeholder="Model name from your provider"
-                    maxLength={180}
-                    disabled={busy}
-                    required={item.enabled}
-                    value={item.model}
-                    onChange={(e) => update(id, { model: e.target.value })}
-                  />
-                </label>
-                <label className="ua-field">
-                  API key
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    disabled={busy}
-                    required={item.enabled && !hasKey}
-                    placeholder={hasKey ? "Leave blank to retain saved key" : "Enter a key"}
-                    value={item.key || ""}
-                    onChange={(e) => update(id, { key: e.target.value })}
-                  />
-                </label>
-                {hasKey && (
-                  <div className="ua-spread">
-                    <span className="ua-badge ua-green">
-                      <CircleCheck size={13} />
-                      Key saved
-                    </span>
-                    <Button
-                      disabled={busy}
-                      variant="quiet"
-                      onClick={() => update(id, { key: "", configured: false, enabled: false })}
-                    >
-                      Clear saved key
-                    </Button>
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </div>
-        <Notice message={error} />
-        <div className="ua-actions ua-footer">
-          <Button disabled={busy || !dirty} onClick={() => setSettings(state.settings)}>
-            Reset
-          </Button>
-          <Button type="submit" variant="primary" busy={busy} disabled={!dirty} icon={Save}>
-            Save model settings
-          </Button>
-        </div>
-      </div>
-    </form>
-  );
-}
+export { ModelsPage } from "./models";

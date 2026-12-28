@@ -3,7 +3,10 @@
 import { createContext, useContext, useEffect } from "react";
 import type { AdminState, Requests } from "../../lib/types";
 
-export type Operation = Exclude<keyof Requests, "catalog" | "guide" | "turn" | "login" | "logout">;
+export type Operation = Exclude<
+  keyof Requests,
+  "catalog" | "guide" | "turn" | "login" | "logout" | "testModel" | "testTurn"
+>;
 export type Commit = <K extends Operation>(
   op: K,
   data: Requests[K],
