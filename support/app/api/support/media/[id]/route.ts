@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { getIllustration } from "../../../../../lib/server/persistence";
+import { teamSession, teamCorpus } from "../../../../../lib/server/team";
+import { teamMode, getIllustration } from "../../../../../lib/server/persistence";
 import { digest, rate, session, SupportError } from "../../../../../lib/server/security";
 import { loadWorkspace, released } from "../../../../../lib/server/workspace";
 
@@ -20,10 +21,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!/^[a-f0-9]{64}$/.test(id)) return unavailable();
   try {
     await rate(req, "illustrations", 360, 60);
-    const state = await loadWorkspace();
-    const admin = session(req, "admin");
-    const allowPrivate = admin && !state.revoked[digest(admin.id)];
-    const records = allowPrivate ? [...state.entries, ...state.history] : released(state).guides;
+    if (teamMode && !(await teamSession(req))) return unavailable();
+    const records = teamMode ? (await teamCorpus()).guides : await regularMedia(req);
     if (
       !records.some((guide) =>
         guide.steps.some((step) => step.image === "/api/support/media/" + id),
@@ -41,4 +40,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       headers,
     });
   }
+}
+
+async function regularMedia(req: NextRequest) {
+  const state = await loadWorkspace();
+  const admin = session(req, "admin");
+  const allowPrivate = admin && !state.revoked[digest(admin.id)];
+  return allowPrivate ? [...state.entries, ...state.history] : released(state).guides;
 }

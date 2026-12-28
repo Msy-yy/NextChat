@@ -205,7 +205,7 @@ export async function infer(
   }
 }
 
-// This path is admin-only. Never pass private records to infer(), rankGuides(),
+// Only for authenticated private testing. Never pass private records to infer(), rankGuides(),
 // rerank() or pickTopic(). Even a follow-up containing a draft title stays local.
 export async function privateSearch(
   turn: Turn,

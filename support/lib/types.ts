@@ -63,6 +63,7 @@ export type AdminState = {
   storage: string;
 };
 export type Catalog = {
+  team?: boolean;
   products: Product[];
   contacts: Contacts;
   vision: boolean;
@@ -101,6 +102,8 @@ export type Requests = {
   turn: Turn;
   guide: { id: string; product?: string };
   login: { password: string };
+  teamLogin: { password: string };
+  teamLogout: {};
   logout: {};
   admin: {};
   import: { entries: Entry[] };
@@ -120,12 +123,12 @@ export type Result<K extends keyof Requests> = K extends "testModel"
   ? { ok: true; latencyMs: number }
   : K extends "testTurn"
     ? { reply: Reply; diagnostics: string[] }
-    : K extends "catalog"
+    : K extends "catalog" | "teamLogin"
       ? Catalog
       : K extends "turn"
         ? Reply
         : K extends "guide"
           ? { guide: Guide; related: Guide[] }
-          : K extends "logout"
+          : K extends "logout" | "teamLogout"
             ? { ok: true }
             : AdminState;

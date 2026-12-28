@@ -107,18 +107,36 @@ export async function rate(
     throw new SupportError("Too many requests. Please try again shortly.", 429, seconds);
 }
 
-type Role = "admin" | "visitor";
+export function verifyTeamPassword(password: string) {
+  const secret = process.env.TEAM_PASSWORD;
+  if (
+    !secret ||
+    secret.length < 16 ||
+    !process.env.SESSION_SECRET ||
+    secret === process.env.ADMIN_PASSWORD
+  )
+    throw new SupportError("Team sign-in has not been configured.", 503);
+  if (!safeCompare(password, secret)) throw new SupportError("Incorrect team password.", 401);
+}
+
+type Role = "admin" | "visitor" | "team";
 const cookie = (role: Role) => "unitree_" + role;
 function sign(role: Role, payload: string) {
   // A password rotation invalidates active administrator sessions even when
   // a stable SESSION_SECRET is used for the model credential store.
-  const credential = role === "admin" ? process.env.ADMIN_PASSWORD : "";
+  const credential =
+    role === "admin"
+      ? process.env.ADMIN_PASSWORD
+      : role === "team"
+        ? process.env.TEAM_PASSWORD
+        : "";
   return digest("cookie:" + role + ":" + payload + ":" + credential);
 }
 
 export function session(req: NextRequest, role: Role) {
   const value = req.cookies.get(cookie(role))?.value;
   if (!value || (role === "admin" && !process.env.ADMIN_PASSWORD)) return;
+  if (role === "team" && (!process.env.TEAM_PASSWORD || !process.env.SESSION_SECRET)) return;
   const [id, born, expires, signature, extra] = value.split(".");
   if (
     !id ||
@@ -146,7 +164,7 @@ export function setSession(
   const now = Date.now();
   const expires = !value
     ? 0
-    : role === "admin"
+    : role === "admin" || role === "team"
       ? value.born + 8 * 3600_000
       : Math.min(now + 30 * 60_000, value.born + 24 * 3600_000);
   const payload = value && [value.id, value.born, expires].join(".");

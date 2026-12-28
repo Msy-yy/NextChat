@@ -1,7 +1,11 @@
+import { teamMode, teamRevoked } from "../../../lib/server/persistence";
+import { teamCatalog, teamOperation, teamSession } from "../../../lib/server/team";
 import { NextRequest, NextResponse } from "next/server";
 import { administrativeOperation, loginState, logout } from "../../../lib/server/admin";
 import { catalog, customerTurn, getGuide } from "../../../lib/server/customer";
 import {
+  digest,
+  verifyTeamPassword,
   newSession,
   rate,
   readBody,
@@ -34,6 +38,25 @@ export async function POST(req: NextRequest) {
     validateRequest(req);
     await rate(req, "requests", 300, 60);
     const { op, data } = parse(body, await readBody(req, 4_000_000));
+    if (teamMode) {
+      if (op === "teamLogin") {
+        await rate(req, "team-login", 25, 300);
+        verifyTeamPassword(parse(schema.login, data).password);
+        const response = json(await teamCatalog());
+        setSession(req, response, "team", newSession());
+        return response;
+      }
+      if (op === "teamLogout") {
+        const user = session(req, "team");
+        if (user) await teamRevoked(digest("team:" + user.id), user.born + 8 * 3600_000);
+        const response = json({ ok: true });
+        setSession(req, response, "team");
+        return response;
+      }
+      const user = await teamSession(req);
+      if (!user) return json({ error: "Team sign-in required.", team: true }, 401);
+      return json(await teamOperation(req, op, data, user.id));
+    }
     if (op === "login") {
       await rate(req, "login", 10, 300);
       verifyPassword(parse(schema.login, data).password);

@@ -55,6 +55,22 @@ The document importer supports text PDFs, DOCX, Markdown, TXT and pasted text. U
 - **Local** · Without a database URL, SQLite is stored under `.data/`, configurable through `SUPPORT_DATA_DIR`.
 - **Docker Compose** · From `support/`, copy `.env.example` to `.env`, set independent values for `ADMIN_PASSWORD`, `SESSION_SECRET` and `POSTGRES_PASSWORD`, then run `docker compose up -d --build`. The app binds to 127.0.0.1 on port 3000 by default. PostgreSQL 17 uses a named volume on a private network. Run `docker compose down` to stop. Keep the volume and back up the database and session secret securely. Set `APP_ORIGIN` to the exact HTTPS origin behind a reverse proxy. Enable `TRUST_PROXY` only if that proxy rewrites X-Real-IP.
 
+## Read-only team testing
+
+Use a separate, protected preview branch. Scope all four variables to that preview branch only. Set `SUPPORT_MODE=team`, a random `TEAM_PASSWORD` of at least 16 characters, an independent random `SESSION_SECRET` and a restricted `TEAM_DATABASE_URL`. Keep production credentials and admin access out of this environment. Only the password gate, chat, guide viewer and current draft illustrations are available. Sessions expire after eight hours and sign-out revokes the session on the server. Chat uses local matching and on-device screenshot OCR. Test conversations never start model requests or create customer issues.
+
+Prepare the snapshot privately before deploying. The PostgreSQL role needs schema usage on `unitree_team` and only these table privileges.
+
+| Table | Fields | Privileges |
+| --- | --- | --- |
+| `snapshot` | `id integer primary key, body text` | SELECT |
+| `media` | `id text primary key, jpeg text` | SELECT |
+| `unitree_rate` | `id text primary key, expires bigint, hits integer` | SELECT, INSERT, UPDATE, DELETE |
+
+Store the sanitized workspace JSON at row 1. Include active products and internal draft projections in `entries`. Remove source fields, review metadata, private links, model settings, customer data and revision history. Use empty arrays for issues, audit and history, and empty objects for live, seen and revoked. Replace instructions awaiting safety approval with a review notice and empty steps. Copy only referenced images, indexed by SHA-256, with base64 JPEG values. Check that the preview role has no access to live tables. A code deployment does not refresh the snapshot. Recreate the sanitized snapshot in a transaction to remove superseded content.
+
+Send the preview link and team password separately. To end a test, revoke the share link and disable the preview database role. Existing deployments retain their environment variables until redeployed or removed.
+
 ## Private review and production
 
 1. Set the production branch to the branch that contains this app, currently `feat/unitree-support-preview`. Set the Vercel project's Root Directory to `support` with the Next.js preset and Node 24. Connect the existing GitHub repository using the Vercel Git integration. A push to the selected production branch should trigger a release. Keep GitHub fork protection enabled and give preview deployments separate data and secrets. Do not point a production project at a branch that lacks this directory.

@@ -8,7 +8,10 @@ import postgres from "postgres";
  * document means the release pointer, its snapshot and audit commit together.
  * PostgreSQL locks the row across replicas. No network inference in a transaction.
  */
-const database = process.env.DATABASE_URL;
+// Team previews use a separately provisioned role with SELECT on the sanitized
+// snapshot and write access only to short-lived rate and revocation records.
+export const teamMode = process.env.SUPPORT_MODE === "team";
+const database = teamMode ? process.env.TEAM_DATABASE_URL : process.env.DATABASE_URL;
 const ephemeral = !database && !!process.env.VERCEL;
 export const storage = database
   ? "PostgreSQL"
@@ -26,7 +29,7 @@ const rateTable =
   "CREATE TABLE IF NOT EXISTS unitree_rate (id TEXT PRIMARY KEY, expires BIGINT NOT NULL, hits INTEGER NOT NULL)";
 let db: DatabaseSync | undefined;
 function local() {
-  if (ephemeral && process.env.SUPPORT_MODE === "live") {
+  if (ephemeral && (teamMode || process.env.SUPPORT_MODE === "live")) {
     throw new Error("Configure durable storage for the live environment.");
   }
   if (db) return db;
@@ -53,6 +56,7 @@ async function remote() {
     connect_timeout: 8,
     prepare: false,
   }));
+  if (teamMode) return sql;
   ready ??= sql
     .begin(async (tx) => {
       // Concurrent serverless cold starts can race the first CREATE TABLE.
@@ -75,7 +79,9 @@ export async function read<T>(seed: () => T): Promise<T> {
     // Keep the awaited client separate from the tagged template. The production
     // minifier can otherwise drop the parentheses and call the Promise as a tag.
     const sql = await remote();
-    const [row] = await sql`SELECT body FROM unitree_preview WHERE id=1`;
+    const [row] = teamMode
+      ? await sql`SELECT body FROM unitree_team.snapshot WHERE id=1`
+      : await sql`SELECT body FROM unitree_preview WHERE id=1`;
     return row ? JSON.parse(row.body as string) : seed();
   }
   const row = local().prepare("SELECT body FROM unitree_preview WHERE id=1").get();
@@ -85,6 +91,7 @@ export async function read<T>(seed: () => T): Promise<T> {
 export async function mutate<T, R>(seed: () => T, change: (doc: T) => R): Promise<R> {
   if (database) {
     const sql = await remote();
+    if (teamMode) throw new Error("The team snapshot is read-only.");
     const result = await sql.begin(async (tx) => {
       // Serialize first creation as well as edits. Do not insert a second seed.
       await tx`SELECT pg_advisory_xact_lock(884318523)`;
@@ -120,12 +127,13 @@ export async function withinRate(id: string, limit: number, seconds: number) {
   const until = now + 1000 * seconds;
   if (database) {
     const sql = await remote();
-    const [row] = await sql`INSERT INTO unitree_rate (id, expires, hits) VALUES (${id}, ${until}, 1)
+    const table = sql(teamMode ? "unitree_team.unitree_rate" : "unitree_rate");
+    const [row] = await sql`INSERT INTO ${table} (id, expires, hits) VALUES (${id}, ${until}, 1)
       ON CONFLICT (id) DO UPDATE SET
         hits=CASE WHEN unitree_rate.expires<=${now} THEN 1 ELSE unitree_rate.hits+1 END,
         expires=CASE WHEN unitree_rate.expires<=${now} THEN ${until} ELSE unitree_rate.expires END
       RETURNING hits`;
-    if (Number(row.hits) === 1) await sql`DELETE FROM unitree_rate WHERE expires <= ${now}`;
+    if (Number(row.hits) === 1) await sql`DELETE FROM ${table} WHERE expires <= ${now}`;
     return Number(row.hits) <= limit;
   }
   const file = local();
@@ -140,6 +148,29 @@ export async function withinRate(id: string, limit: number, seconds: number) {
     .get(id, until, now, now)!;
   if (Number(row.hits) === 1) file.prepare("DELETE FROM unitree_rate WHERE expires <= ?").run(now);
   return Number(row.hits) <= limit;
+}
+
+// Store a signed-out session digest until its cookie expires. Rate counter
+// cleanup also removes expired revocations. The snapshot stays immutable.
+export async function teamRevoked(id: string, revokeUntil?: number) {
+  if (!teamMode) return true;
+  if (database) {
+    const sql = await remote();
+    if (revokeUntil) {
+      await sql`INSERT INTO unitree_team.unitree_rate (id,expires,hits)
+        VALUES (${id},${revokeUntil},0) ON CONFLICT(id) DO NOTHING`;
+      return true;
+    }
+    const [row] = await sql`SELECT id FROM unitree_team.unitree_rate WHERE id=${id}`;
+    return !!row;
+  }
+  if (revokeUntil) {
+    local()
+      .prepare("INSERT OR IGNORE INTO unitree_rate (id,expires,hits) VALUES (?,?,0)")
+      .run(id, revokeUntil);
+    return true;
+  }
+  return !!local().prepare("SELECT id FROM unitree_rate WHERE id=?").get(id);
 }
 
 // Store turn-by-turn illustrations outside the workspace snapshot. The importer
@@ -157,7 +188,9 @@ export async function getIllustration(id: string) {
   let jpeg: unknown;
   if (database) {
     const sql = await remote();
-    const [row] = await sql`SELECT jpeg FROM unitree_media WHERE id=${id}`;
+    const [row] = teamMode
+      ? await sql`SELECT jpeg FROM unitree_team.media WHERE id=${id}`
+      : await sql`SELECT jpeg FROM unitree_media WHERE id=${id}`;
     jpeg = row?.jpeg;
   } else {
     jpeg = local().prepare("SELECT jpeg FROM unitree_media WHERE id=?").get(id)?.jpeg;

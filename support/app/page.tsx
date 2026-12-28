@@ -19,6 +19,7 @@ import {
   Headphones,
   ImagePlus,
   LoaderCircle,
+  LogOut,
   Mail,
   MessageCircle,
   MessagesSquare,
@@ -31,7 +32,7 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, TEAM_SIGN_IN_REQUIRED } from "../lib/api";
 import { ChatControllerPool } from "../lib/controller";
 import type { Catalog, Context, Guide, Product, Reply, Turn } from "../lib/types";
 import { compressImage, readScreenshot } from "../lib/image";
@@ -220,14 +221,27 @@ function Warning({ text }: { text?: string }) {
   ) : null;
 }
 
+function DraftNotice() {
+  return (
+    <div className="draft-notice">
+      <CircleAlert size={16} />
+      <span>
+        <strong>Internal drafts</strong> · For review only. Do not operate hardware.
+      </span>
+    </div>
+  );
+}
+
 function GuidePanel({
   article,
+  team,
   products,
   onGuide,
   close,
   zoom,
 }: {
   article: Article;
+  team?: boolean;
   products: Product[];
   onGuide: (id: string) => void;
   close: () => void;
@@ -248,6 +262,7 @@ function GuidePanel({
         <button aria-label="Close guide" className="circle" onClick={close}>
           <X size={21} />
         </button>
+        {team && <DraftNotice />}
       </div>
       <h2 ref={title} tabIndex={-1}>
         {g.title}
@@ -302,8 +317,148 @@ function GuidePanel({
   );
 }
 
+function TeamSignIn({ enter }: { enter: (catalog: Catalog) => void }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy || !field.current?.value) return;
+    setBusy(true);
+    setError("");
+    try {
+      enter(await api("teamLogin", { password: field.current.value }, AbortSignal.timeout(30000)));
+    } catch (err) {
+      setBusy(false);
+      setError(
+        err instanceof TypeError || err instanceof DOMException
+          ? "Unable to connect. Check your connection and try again."
+          : errorText(err),
+      );
+      field.current?.select();
+    }
+  }
+
+  return (
+    <form className="team-login" method="post" onSubmit={submit}>
+      <div className="brand">
+        <img src="/unitree.svg" alt="Unitree" />
+        <span>Support</span>
+      </div>
+      <h1>Team sign-in</h1>
+      <p>Use your team password to test support chat and review draft guides.</p>
+      <label htmlFor="team-password">Team password</label>
+      <input
+        id="team-password"
+        type="password"
+        autoComplete="current-password"
+        ref={field}
+        required
+        readOnly={busy}
+        maxLength={1024}
+        aria-describedby={error ? "login-error" : undefined}
+      />
+      {error && (
+        <p id="login-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="submit" className="primary" disabled={busy}>
+        {busy ? (
+          <>
+            Signing in… <LoaderCircle size={17} />
+          </>
+        ) : (
+          <>
+            Sign in <ArrowRight size={17} />
+          </>
+        )}
+      </button>
+      <DraftNotice />
+    </form>
+  );
+}
+
+type Screen = Catalog | "checking" | "locked" | "offline" | "signingOut" | "retrySignOut";
+
 export default function Support() {
-  const [catalog, setCatalog] = useState<Catalog>();
+  const [screen, setScreen] = useState<Screen>("checking");
+  const channel = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    const lock = () => setScreen("locked");
+    window.addEventListener(TEAM_SIGN_IN_REQUIRED, lock);
+    if ("BroadcastChannel" in window) {
+      channel.current = new BroadcastChannel("unitree-team-session");
+      channel.current.onmessage = lock;
+    }
+    return () => {
+      window.removeEventListener(TEAM_SIGN_IN_REQUIRED, lock);
+      channel.current?.close();
+      channel.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (screen !== "checking") return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    let active = true;
+    api("catalog", {}, controller.signal)
+      .then((data) => {
+        if (active) setScreen((current) => (current === "checking" ? data : current));
+      })
+      .catch(() => {
+        if (active) setScreen((current) => (current === "checking" ? "offline" : current));
+      });
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [screen]);
+
+  async function signOut() {
+    // Unmount the whole conversation, including photos and dialogs, before waiting for the server.
+    setScreen("signingOut");
+    try {
+      await api("teamLogout", {}, AbortSignal.timeout(15000));
+      channel.current?.postMessage("signed-out");
+      setScreen("locked");
+    } catch {
+      setScreen((current) => (current === "signingOut" ? "retrySignOut" : current));
+    }
+  }
+
+  if (typeof screen !== "string") return <Chat initial={screen} signOut={signOut} />;
+  const retryLogout = screen === "retrySignOut";
+  return (
+    <main className="sup start support-access">
+      {screen === "locked" ? (
+        <TeamSignIn enter={setScreen} />
+      ) : screen === "offline" || retryLogout ? (
+        <div className="connection-error">
+          <p role="alert">
+            {retryLogout
+              ? "Chat cleared. Reconnect to finish signing out before leaving this device."
+              : "Unable to load support. Check your connection and try again."}
+          </p>
+          <button className="primary" onClick={retryLogout ? signOut : () => setScreen("checking")}>
+            {retryLogout ? "Retry sign-out" : "Try again"}
+          </button>
+        </div>
+      ) : (
+        <div className="working" role="status">
+          <LoaderCircle size={18} />
+          {screen === "checking" ? "Opening support…" : "Signing out…"}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function Chat({ initial, signOut }: { initial: Catalog; signOut: () => void }) {
+  const [catalog, setCatalog] = useState(initial);
   const [modal, setModal] = useState<"model" | "contact" | "privacy" | "image" | null>(null);
   const [session, setSession] = useState<Message[]>([]);
   const [product, setProduct] = useState<string>();
@@ -339,7 +494,7 @@ export default function Support() {
     guideId.current++;
     setArticle(undefined);
     setOpening(false);
-    if (location.search.includes("guide=")) history.replaceState({}, "", "/");
+    if (location.search.includes("guide=")) history.replaceState({}, "", location.pathname);
     requestAnimationFrame(() =>
       lastGuideButton.current?.isConnected
         ? lastGuideButton.current.focus()
@@ -374,16 +529,26 @@ export default function Support() {
         if (!dead) setNotice("Unable to load support data. Check your connection and retry.");
       }
     }
-    void refresh();
     const params = new URLSearchParams(location.search);
     const id = params.get("guide"),
       p = params.get("product") || undefined;
     if (p) setProduct(p);
     if (id) void openGuide(id, p);
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) void refresh();
+    }
+    window.addEventListener("pageshow", restore);
     window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
     return () => {
       dead = true;
+      serial.current++;
+      readingId.current++;
+      guideId.current++;
+      ChatControllerPool.stopAll();
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
     };
   }, [openGuide]);
   useEffect(() => {
@@ -406,7 +571,9 @@ export default function Support() {
     requestAnimationFrame(() => {
       const pos = latest.current;
       if (!pos) return;
-      pane.scrollTo({ top: Math.min(pane.scrollHeight - pane.clientHeight, pos.offsetTop - 24) });
+      pane.scrollTo({
+        top: Math.min(pane.scrollHeight - pane.clientHeight, pos.offsetTop - 24),
+      });
     });
   }, [session, busy]);
   function clearPhoto() {
@@ -637,18 +804,26 @@ export default function Support() {
   );
   const suggestions = (
     <div className="suggestions">
-      {(catalog?.live ? catalog.topics.map((text) => ({ icon: BookOpen, text })) : prompts).map(
-        ({ icon: Icon, text: t }) => (
-          <button key={t} type="button" onClick={() => void send(t)} disabled={reading || busy}>
-            <Icon size={16} />
-            {t}
-          </button>
-        ),
-      )}
+      {(catalog.live || catalog.team
+        ? catalog.topics.map((text) => ({ icon: BookOpen, text }))
+        : prompts
+      ).map(({ icon: Icon, text: t }) => (
+        <button key={t} type="button" onClick={() => void send(t)} disabled={reading || busy}>
+          <Icon size={16} />
+          {t}
+        </button>
+      ))}
     </div>
   );
   return (
-    <main className={"sup " + (isChat ? "chatting" : "start") + (article ? " with-guide" : "")}>
+    <main
+      className={
+        "sup " +
+        (isChat ? "chatting" : "start") +
+        (article ? " with-guide" : "") +
+        (catalog.team ? " team" : "")
+      }
+    >
       <header className="sup-header">
         <button className="brand" onClick={reset} aria-label="Unitree support home">
           <img alt="Unitree" src="/unitree.svg" />
@@ -669,8 +844,14 @@ export default function Support() {
             <Headphones size={17} />
             <span>Contact support</span>
           </button>
+          {catalog.team && (
+            <button className="sign-out" onClick={signOut}>
+              <LogOut size={16} /> Sign out
+            </button>
+          )}
         </nav>
       </header>
+      {catalog.team && <DraftNotice />}
       {!isChat ? (
         <div className="home-stage">
           <div className="hero">
@@ -830,6 +1011,7 @@ export default function Support() {
             <GuidePanel
               key={article.guide.id}
               article={article}
+              team={catalog.team}
               close={closeGuide}
               products={products}
               onGuide={(id) => void openGuide(id, product)}
@@ -846,13 +1028,19 @@ export default function Support() {
       <footer className="sup-footer">
         <span>
           <ShieldCheck size={15} />
-          {catalog?.live ? "Unitree technical support" : "Preview · Sample guides only"}
+          {catalog.team
+            ? "Team testing · Read only"
+            : catalog.live
+              ? "Unitree technical support"
+              : "Preview · Sample guides only"}
         </span>
         <div>
           <button onClick={() => setModal("privacy")}>Privacy</button>
-          <a href="/admin">
-            Admin <ArrowUpRight size={13} />
-          </a>
+          {!catalog.team && (
+            <a href="/admin">
+              Admin <ArrowUpRight size={13} />
+            </a>
+          )}
         </div>
       </footer>
       {modal === "model" && (
@@ -866,15 +1054,18 @@ export default function Support() {
       )}
       {modal === "privacy" && (
         <Modal title="Privacy and support" onClose={close}>
-          {!catalog?.live && (
+          {catalog.team && <DraftNotice />}
+          {!catalog.live && !catalog.team && (
             <p>
               Use fictional questions and screenshots only. These sample guides are for testing the
               interface, not for operating or repairing hardware.
             </p>
           )}
           <p>
-            Chat history stays in this tab until you start a new chat or refresh. Unresolved issues
-            may be logged as redacted summaries for review.
+            Chat history stays in this tab until you start a new chat or refresh.{" "}
+            {catalog.team
+              ? "Test questions do not create customer issues. Sign out when you finish."
+              : "Unresolved issues may be logged as redacted summaries for review."}
           </p>
           {catalog?.aiText && (
             <p>

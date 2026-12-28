@@ -1,6 +1,6 @@
 import { products, entries } from "../seed";
 import type { AdminState, Entry, Guide, ModelRole, ModelSetting, Settings } from "../types";
-import { mutate, read, storage } from "./persistence";
+import { mutate, read, storage, teamMode } from "./persistence";
 import { approvedHosts, prepareSetting, unlockSetting } from "./model-config";
 export { active } from "./model-config";
 
@@ -19,7 +19,7 @@ export const isLive = process.env.SUPPORT_MODE === "live";
 const samples = new Set(entries.map((entry) => entry.id));
 
 function initial(): Workspace {
-  const initialEntries = isLive ? [] : entries;
+  const initialEntries = isLive || teamMode ? [] : entries;
   return {
     products: structuredClone(products),
     entries: structuredClone(initialEntries),
