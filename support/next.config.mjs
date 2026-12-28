@@ -6,6 +6,8 @@ const config = {
   ...(process.env.CODEX_PREVIEW_HOST
     ? { allowedDevOrigins: [process.env.CODEX_PREVIEW_HOST] }
     : {}),
+  // Keep guide images on the access-controlled route, including after withdrawal.
+  images: { unoptimized: true, localPatterns: [] },
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["postgres"],
