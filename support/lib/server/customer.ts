@@ -5,6 +5,7 @@ import type { Catalog, Guide, Reply, Turn } from "../types";
 import { SupportError, digest } from "./security";
 import {
   active,
+  isLive,
   loadWorkspace,
   modelAccess,
   released,
@@ -18,6 +19,16 @@ export async function catalog(): Promise<Catalog> {
     products: state.products.filter((p) => p.active),
     contacts: state.contacts,
     vision: active(state.settings.vision),
+    live: isLive,
+    topics: isLive
+      ? [
+          ...new Set(
+            released(state)
+              .guides.map((g) => g.title)
+              .filter((t) => t.length <= 58),
+          ),
+        ].slice(0, 3)
+      : [],
   };
 }
 

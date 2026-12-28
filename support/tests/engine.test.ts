@@ -213,3 +213,25 @@ test("changing the model in prose rechecks applicability and preserves only the 
   assert.ok(result.guide?.steps.every((s) => s.check));
   assert.equal(ask("R1 device logs or app logs?").kind, "clarify");
 });
+
+test("log titles outrank incidental device mentions in imported keywords", () => {
+  const common = entries.find((e) => e.id === "device-logs")!;
+  const docs = [
+    {
+      ...common,
+      id: "robot-upload",
+      title: "How to upload robot logs",
+      keywords: ["robot", "logs", "app"],
+    },
+    {
+      ...common,
+      id: "app-upload",
+      title: "How to upload app logs",
+      keywords: ["app", "logs", "robot"],
+    },
+  ];
+  const query = (text: string) => reply({ text }, products, docs);
+  assert.equal(query("G1 upload device logs").guide?.id, "robot-upload");
+  assert.equal(query("G1 upload app logs").guide?.id, "app-upload");
+  assert.equal(query("G1 upload logs").kind, "clarify");
+});

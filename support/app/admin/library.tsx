@@ -15,7 +15,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import type { Entry } from "../../lib/types";
+import type { AdminState, Entry } from "../../lib/types";
 import { guidePath, liveVersion, productText, useAdmin } from "./context";
 import { Button, dateText, Empty, Header, labelText, Modal, Notice, SearchBox } from "./ui";
 
@@ -60,7 +60,10 @@ export function Workflow({
   const canPublish = entries.every((e) => e.status === "reviewed" && e.visibility === "public");
   const canWithdraw = entries.every((e) => liveVersion(state, e.id));
   const labels = { review: "Mark reviewed", publish: "Publish", withdraw: "Unpublish" };
-  if (!entries.length) return null;
+  if (!entries.length || entries.length > batchSize) return null;
+  if (entries.length > 1 && entries.some((e) => e.visibility === "internal")) {
+    return <small>Review internal guides individually in the guide editor.</small>;
+  }
   const plural = entries.length > 1;
   function dismiss() {
     setConfirm("");
@@ -140,12 +143,17 @@ export function Workflow({
                 ? "These revisions will be available to customers in the Help Center and chat."
                 : confirm === "withdraw"
                   ? "Customers will lose access to these guides. They will need a new review before republication."
-                  : "Confirm you checked each guide against its source, including the products, safety notes and visibility."}
+                  : entries[0].visibility === "internal"
+                    ? "Confirm you checked the guide against its source, including the products and safety notes. The guide will remain internal."
+                    : "Confirm you checked each guide against its source, including the products, safety notes and visibility."}
             </p>
             <ul className="ua-confirm-list">
               {entries.map((e) => (
                 <li key={e.id}>
                   <strong>{e.title || "Untitled guide"}</strong>
+                  <small>
+                    {e.sourceName} · {e.section}
+                  </small>
                   <small>
                     v{confirm === "withdraw" ? liveVersion(state, e.id) : e.version} ·{" "}
                     {labelText(e.visibility)}
@@ -320,8 +328,8 @@ function ImportDialog() {
               </>
             )}
             <p className="ua-muted">
-              Only extracted text is imported. Check each section against the original and add
-              illustrations in the guide editor. Use simulated data in this preview.
+              This uploader extracts text only. Check each section against the original and add
+              illustrations in the guide editor. New drafts are internal by default.
             </p>
           </>
         ) : (
@@ -379,8 +387,8 @@ function ImportDialog() {
               />
             )}
             <p className="ua-muted">
-              All sections are saved as drafts. Review and publish them separately to make them
-              available to customers.
+              All sections are saved as drafts. Reviewing an internal guide keeps it private. Only
+              reviewed public guides can be published.
             </p>
           </>
         )}
@@ -425,14 +433,151 @@ function ImportDialog() {
   );
 }
 
-export function Documents({ upload }: { upload: boolean }) {
+const batchSize = 100;
+const natural = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+export const defaultFilters = {
+  query: "",
+  product: "",
+  source: "",
+  status: "",
+  visibility: "",
+  sort: "updated",
+  page: 0,
+};
+type Filters = typeof defaultFilters;
+type LibraryProps = { filters: Filters; setFilters: (next: Filters) => void };
+
+function documentName(e: Entry) {
+  return e.sourceName || "Unnamed document";
+}
+
+function filteredEntries(state: AdminState, filters: Filters) {
+  const { source, product, visibility, status, sort } = filters;
+  const query = filters.query.trim().toLowerCase();
+  return state.entries
+    .filter((e) => {
+      if (source && documentName(e) !== source) return false;
+      if (product && e.products.length && !e.products.includes(product)) return false;
+      if (visibility && e.visibility !== visibility) return false;
+      if (
+        status === "live"
+          ? !liveVersion(state, e.id)
+          : status === "ready"
+            ? e.status !== "reviewed" || e.visibility !== "public"
+            : status && e.status !== status
+      )
+        return false;
+      return (
+        !query ||
+        [e.title, documentName(e), e.section, ...e.keywords, ...e.codes]
+          .join(" ")
+          .toLowerCase()
+          .includes(query)
+      );
+    })
+    .sort((a, b) => {
+      const byDocument = natural.compare(documentName(a), documentName(b));
+      const bySection = natural.compare(a.section, b.section);
+      if (sort === "updated")
+        return b.updatedAt.localeCompare(a.updatedAt) || byDocument || bySection;
+      return (
+        (sort === "reverse" ? -byDocument : byDocument) ||
+        bySection ||
+        natural.compare(a.title, b.title)
+      );
+    });
+}
+
+function LibraryToolbar({ filters, setFilters, count }: LibraryProps & { count: number }) {
   const { state } = useAdmin();
-  const [query, setQuery] = useState("");
+  const names = [...new Set(state.entries.map(documentName))].sort(natural.compare);
+  function change(patch: Partial<Filters>) {
+    setFilters({ ...filters, ...patch, page: 0 });
+  }
+  const active =
+    filters.query || filters.source || filters.product || filters.status || filters.visibility;
+  return (
+    <div className="ua-toolbar ua-filters">
+      <SearchBox
+        value={filters.query}
+        onChange={(query) => change({ query })}
+        placeholder="Search documents, guides or error codes"
+      />
+      <select
+        aria-label="Filter by source document"
+        title={filters.source || "All source documents"}
+        value={filters.source}
+        onChange={(e) => change({ source: e.target.value })}
+      >
+        <option value="">All source documents</option>
+        {names.map((name) => (
+          <option key={name} value={name}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Sort guides and documents"
+        value={filters.sort}
+        onChange={(e) => change({ sort: e.target.value })}
+      >
+        <option value="updated">Recently updated</option>
+        <option value="document">Document A–Z</option>
+        <option value="reverse">Document Z–A</option>
+      </select>
+      <div className="ua-filter-row">
+        <select
+          value={filters.product}
+          onChange={(e) => change({ product: e.target.value })}
+          aria-label="Filter by product"
+        >
+          <option value="">All products</option>
+          {state.products.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={filters.status}
+          onChange={(e) => change({ status: e.target.value })}
+          aria-label="Filter by status"
+        >
+          <option value="">All statuses</option>
+          {["draft", "reviewed", "ready", "live", "withdrawn"].map((s) => (
+            <option key={s} value={s}>
+              {s === "ready" ? "Ready to publish" : labelText(s)}
+            </option>
+          ))}
+        </select>
+        <select
+          value={filters.visibility}
+          onChange={(e) => change({ visibility: e.target.value })}
+          aria-label="Filter by visibility"
+        >
+          <option value="">All visibility</option>
+          <option value="public">Public</option>
+          <option value="internal">Internal</option>
+        </select>
+        {active && (
+          <Button variant="quiet" icon={X} onClick={() => setFilters(defaultFilters)}>
+            Clear filters
+          </Button>
+        )}
+        <small className="ua-count" role="status">
+          {count} {count === 1 ? "guide" : "guides"}
+        </small>
+      </div>
+    </div>
+  );
+}
+
+export function Documents({ upload, filters, setFilters }: LibraryProps & { upload: boolean }) {
+  const { state } = useAdmin();
+  const entries = filteredEntries(state, filters);
   const groups = new Map<string, Entry[]>();
-  for (const e of state.entries) {
-    const name = e.sourceName || "Unnamed document";
-    if (![name, e.title, e.section].join(" ").toLowerCase().includes(query.toLowerCase().trim()))
-      continue;
+  for (const e of entries) {
+    const name = documentName(e);
     if (!groups.has(name)) groups.set(name, []);
     groups.get(name)!.push(e);
   }
@@ -442,28 +587,29 @@ export function Documents({ upload }: { upload: boolean }) {
         title="Documents"
         subtitle="Import source text and review the guide created for each section."
       >
+        <a className="ua-link ua-back" href="/sample-sops.txt" download>
+          <Download size={15} />
+          Sample SOPs
+        </a>
         <a className="ua-btn ua-primary" href="#documents/upload">
           <Upload size={16} />
           Import document
         </a>
       </Header>
       <div className="ua-panel">
-        <div className="ua-toolbar">
-          <SearchBox
-            value={query}
-            onChange={setQuery}
-            placeholder="Search documents and sections"
-          />
-          <a className="ua-link ua-back" href="/sample-sops.txt" download>
-            <Download size={15} />
-            Sample SOPs
-          </a>
-        </div>
+        <LibraryToolbar filters={filters} setFilters={setFilters} count={entries.length} />
         {!groups.size && (
-          <Empty icon={FileText} title={query ? "No matching documents" : "No documents yet"} />
+          <Empty
+            icon={FileText}
+            title={state.entries.length ? "No matching documents" : "No documents yet"}
+          />
         )}
         {[...groups].map(([name, entries]) => (
-          <details key={name} className="ua-document" open={query.trim() ? true : undefined}>
+          <details
+            key={name}
+            className="ua-document"
+            open={filters.query.trim() || filters.source ? true : undefined}
+          >
             <summary>
               <span className="ua-icon">
                 <FileText size={19} />
@@ -481,7 +627,9 @@ export function Documents({ upload }: { upload: boolean }) {
               <a className="ua-row" href={guidePath(e.id)} key={e.id}>
                 <span>
                   <strong>{e.title || "Untitled guide"}</strong>
-                  <small>{e.section}</small>
+                  <small>
+                    {e.section} · {productText(state, e.products)} · {labelText(e.visibility)}
+                  </small>
                 </span>
                 <Status entry={e} />
                 <ArrowRight size={16} />
@@ -495,38 +643,25 @@ export function Documents({ upload }: { upload: boolean }) {
   );
 }
 
-export function Guides({ filter }: { filter: string }) {
+export function Guides({ filters, setFilters }: LibraryProps) {
   const { state } = useAdmin();
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState(filter);
-  const [product, setProduct] = useState("");
-  const [visibility, setVisibility] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const visible = state.entries
-    .filter((e) => {
-      if (product && e.products.length && !e.products.includes(product)) return false;
-      if (visibility && e.visibility !== visibility) return false;
-      if (
-        status === "live"
-          ? !liveVersion(state, e.id)
-          : status === "ready"
-            ? e.status !== "reviewed" || e.visibility !== "public"
-            : status && e.status !== status
-      )
-        return false;
-      return [e.title, e.sourceName, e.section, ...e.keywords, ...e.codes]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase());
-    })
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const checked = visible.filter((e) => selected.includes(e.id));
-  const all = !!visible.length && visible.length === checked.length;
+  const matches = filteredEntries(state, filters);
+  const pages = Math.max(1, Math.ceil(matches.length / batchSize));
+  const current = Math.min(filters.page, pages - 1);
+  const visible = matches.slice(current * batchSize, (current + 1) * batchSize);
+  const eligible = visible.filter((e) => e.visibility === "public");
+  const checked = eligible.filter((e) => selected.includes(e.id));
+  const all = !!eligible.length && eligible.length === checked.length;
+  function update(next: Filters) {
+    setSelected([]);
+    setFilters(next);
+  }
   return (
     <>
       <Header
         title="Guides"
-        subtitle="Review drafts, choose visibility and publish approved revisions."
+        subtitle="Review internal drafts individually. Batch actions apply only to public guides on this page."
       >
         <a className="ua-btn" href="#documents/upload">
           <Upload size={16} />
@@ -538,42 +673,25 @@ export function Guides({ filter }: { filter: string }) {
         </a>
       </Header>
       <section className="ua-panel">
-        <div className="ua-toolbar" onChange={() => setSelected([])}>
-          <SearchBox value={query} onChange={setQuery} placeholder="Search guides or error codes" />
-          <select
-            value={product}
-            onChange={(e) => setProduct(e.target.value)}
-            aria-label="Filter by product"
-          >
-            <option value="">All products</option>
-            {state.products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            aria-label="Filter by status"
-          >
-            <option value="">All statuses</option>
-            {["draft", "reviewed", "ready", "live", "withdrawn"].map((s) => (
-              <option key={s} value={s}>
-                {s === "ready" ? "Ready to publish" : labelText(s)}
-              </option>
-            ))}
-          </select>
-          <select
-            value={visibility}
-            onChange={(e) => setVisibility(e.target.value)}
-            aria-label="Filter by visibility"
-          >
-            <option value="">All visibility</option>
-            <option value="public">Public</option>
-            <option value="internal">Internal</option>
-          </select>
-        </div>
+        <LibraryToolbar filters={filters} setFilters={update} count={matches.length} />
+        {pages > 1 && (
+          <div className="ua-pages ua-spread">
+            <small>
+              Page {current + 1} of {pages} · Up to {batchSize} guides per page
+            </small>
+            <div className="ua-actions">
+              <Button disabled={!current} onClick={() => update({ ...filters, page: current - 1 })}>
+                Previous
+              </Button>
+              <Button
+                disabled={current + 1 >= pages}
+                onClick={() => update({ ...filters, page: current + 1 })}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        )}
         {!!checked.length && (
           <div className="ua-bulk ua-spread">
             <div className="ua-actions">
@@ -598,14 +716,14 @@ export function Guides({ filter }: { filter: string }) {
                   <th>
                     <input
                       type="checkbox"
-                      aria-label="Select all visible guides"
+                      aria-label="Select public guides on this page"
+                      title="Select public guides on this page"
+                      disabled={!eligible.length}
                       checked={all}
                       ref={(node) => {
                         if (node) node.indeterminate = !!checked.length && !all;
                       }}
-                      onChange={() =>
-                        setSelected(all ? [] : visible.slice(0, 100).map((e) => e.id))
-                      }
+                      onChange={() => setSelected(all ? [] : eligible.map((e) => e.id))}
                     />
                   </th>
                   <th>Guide</th>
@@ -623,7 +741,15 @@ export function Guides({ filter }: { filter: string }) {
                       <input
                         type="checkbox"
                         checked={selected.includes(e.id)}
-                        disabled={!selected.includes(e.id) && checked.length >= 100}
+                        disabled={
+                          e.visibility === "internal" ||
+                          (!selected.includes(e.id) && checked.length >= batchSize)
+                        }
+                        title={
+                          e.visibility === "internal"
+                            ? "Open the guide to review it individually"
+                            : undefined
+                        }
                         aria-label={`Select ${e.title}`}
                         onChange={(ev) =>
                           setSelected(
@@ -639,7 +765,7 @@ export function Guides({ filter }: { filter: string }) {
                         {e.title || "Untitled guide"}
                       </a>
                       <small>
-                        v{e.version} · {labelText(e.mode)} · {e.section}
+                        {documentName(e)} · {e.section} · v{e.version} · {labelText(e.mode)}
                       </small>
                     </td>
                     <td title={productText(state, e.products)}>
@@ -656,7 +782,7 @@ export function Guides({ filter }: { filter: string }) {
                     <td className="ua-nowrap">{dateText(e.updatedAt)}</td>
                     <td>
                       <a className="ua-link" href={guidePath(e.id)}>
-                        Edit
+                        {e.visibility === "internal" && e.status === "draft" ? "Review" : "Edit"}
                       </a>
                     </td>
                   </tr>

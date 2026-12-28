@@ -4,8 +4,7 @@ import "./base.css";
 
 export const metadata: Metadata = {
   title: "Unitree Support",
-  description:
-    "Ask a question about your Unitree robot. Try guided troubleshooting with sample guides.",
+  description: "Ask a question about your Unitree robot. Find step-by-step troubleshooting guides.",
   robots: { index: false, follow: false },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };

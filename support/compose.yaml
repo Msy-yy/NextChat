@@ -13,6 +13,7 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:3000"
     environment:
       ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
+      SUPPORT_MODE: "${SUPPORT_MODE:-preview}"
       SESSION_SECRET: "${SESSION_SECRET:?Set a stable SESSION_SECRET in .env}"
       DATABASE_URL: postgresql://support@database:5432/support
       # postgres.js reads PGPASSWORD directly, including URL-reserved characters.

@@ -1,8 +1,8 @@
-# Unitree Support · English preview
+# Unitree Support · English portal
 
 Run this app from `support/`. The repository root still runs the original NextChat application. This separate Next.js entry point reuses NextChat's chat cancellation controller and adapts its client-side image handling. Its server handles all knowledge access so the customer bundle never needs administrator credentials or the internal library.
 
-**Use fictional data only.** The included procedures describe a simulated mobile app. Never use them to operate or repair hardware. This preview contains no customer documents or live contact destinations.
+**In preview mode, use fictional data only.** The included procedures describe a simulated mobile app. Never use them to operate or repair hardware. This preview contains no customer documents or live contact destinations.
 
 ## Local setup
 
@@ -55,7 +55,16 @@ The document importer supports text PDFs, DOCX, Markdown, TXT and pasted text. U
 - **Local** · Without a database URL, SQLite is stored under `.data/`, configurable through `SUPPORT_DATA_DIR`.
 - **Docker Compose** · From `support/`, copy `.env.example` to `.env`, set independent values for `ADMIN_PASSWORD`, `SESSION_SECRET` and `POSTGRES_PASSWORD`, then run `docker compose up -d --build`. The app binds to 127.0.0.1 on port 3000 by default. PostgreSQL 17 uses a named volume on a private network. Run `docker compose down` to stop. Keep the volume and back up the database and session secret securely. Set `APP_ORIGIN` to the exact HTTPS origin behind a reverse proxy. Enable `TRUST_PROXY` only if that proxy rewrites X-Real-IP.
 
-The preview stores a small versioned workspace atomically, including history and illustration data. The API caps request bodies at 4 MB. Plan separate asset storage and paginated queries before importing a production corpus. Start production with a clean data store and remove the sample seeds and public sample file before loading approved content.
+## Private review and production
+
+1. Set the production branch to the branch that contains this app, currently `feat/unitree-support-preview`. Set the Vercel project's Root Directory to `support` with the Next.js preset and Node 24. Connect the existing GitHub repository using the Vercel Git integration. A push to the selected production branch should trigger a release. Keep GitHub fork protection enabled and give preview deployments separate data and secrets. Do not point a production project at a branch that lacks this directory.
+2. Use an empty dedicated database. Set `SUPPORT_MODE=live`, `DATABASE_URL`, `SESSION_SECRET` and `ADMIN_PASSWORD` in the production environment before deployment. A live Vercel app refuses ephemeral storage. Production starts with product metadata only and excludes the bundled demo IDs from customer results. Keep the mode and database consistent for all deployments. Multiple projects must not share the same database.
+3. From a trusted private machine with Node 24, run `npm ci` inside this directory. Keep source documents and extracted packages outside the checkout. A package contains a `drafts.json` array matching the Entry schema and optionally a `media/` directory of JPEG files named by SHA-256 digest. A step references `/api/support/media/<digest>`. Only internal drafts with explicit products and source text are accepted. Original Drive links and review notes are administrator-only metadata.
+4. Run `npm run import:private -- /absolute/path/to/package --check` to validate before writing. In the shell, supply `SUPPORT_MODE=live` and the target `DATABASE_URL` securely, or an explicit `SUPPORT_DATA_DIR` for local SQLite. Then run `npm run import:private -- /absolute/path/to/package`. The importer skips existing IDs to protect manual edits. It never publishes drafts and does not call external models. This data step is separate from Git builds.
+5. Verify counts in **Documents** and **Guides**. In **Test chat**, the signed-in administrator can simulate questions against all current revisions including unverified drafts. Matching runs locally with no external model, issue tracking or publication. Check each source, image, warning, model and sensitive reference. Explicitly set appropriate guides to public, save, review and publish. Check anonymous results in a separate session. Withdraw any guide needing correction.
+6. Keep a secure database backup. Before a production cutover, verify a new deployment can still read drafts, images and published revisions. Rotate passwords independently of the stable session secret. Connect real contact channels before inviting customers.
+
+The workspace stores its versioned text snapshot atomically. Imported illustrations are stored separately in the database and served with access checks against current releases. Admin lists display at most 100 entries per page. Request bodies are capped at 4 MB, and the workspace snapshot sent to the editor is limited to 3.4 MB before audit and issue data. Move to database-backed pagination before scaling beyond this limit.
 
 ## Matching and privacy
 

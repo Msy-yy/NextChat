@@ -22,6 +22,8 @@ export type Guide = {
 export type Entry = Guide & {
   source: string;
   sourceName: string;
+  sourceUrl?: string;
+  reviewNotes?: string[];
   section: string;
   visibility: "internal" | "public";
   status: "draft" | "reviewed" | "published" | "withdrawn";
@@ -57,7 +59,13 @@ export type AdminState = {
   audit: { action: string; at: string; detail: string }[];
   storage: string;
 };
-export type Catalog = { products: Product[]; contacts: Contacts; vision: boolean };
+export type Catalog = {
+  products: Product[];
+  contacts: Contacts;
+  vision: boolean;
+  live: boolean;
+  topics: string[];
+};
 export type Context = {
   product?: string;
   question?: string;

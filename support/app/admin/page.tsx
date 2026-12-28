@@ -17,6 +17,7 @@ import {
   LogOut,
   Menu,
   MessageSquareWarning,
+  MessagesSquare,
   Package,
   RefreshCw,
   X,
@@ -26,8 +27,9 @@ import type { AdminState, Requests } from "../../lib/types";
 import { AdminContext, type Operation } from "./context";
 import { Button, Notice } from "./ui";
 import { Activity, Issues, Overview } from "./overview";
-import { Documents, Guides } from "./library";
+import { Documents, Guides, defaultFilters } from "./library";
 import { GuideEditor } from "./editor";
+import { TestChat } from "./test-chat";
 import { ContactsPage, ModelsPage, ProductsPage } from "./settings";
 import "./admin.css";
 
@@ -35,6 +37,7 @@ const pages = {
   overview: { title: "Overview", icon: LayoutDashboard },
   documents: { title: "Documents", icon: Files },
   guides: { title: "Guides", icon: BookOpen },
+  test: { title: "Test chat", icon: MessagesSquare },
   products: { title: "Products", icon: Package },
   issues: { title: "Unresolved issues", icon: MessageSquareWarning },
   contacts: { title: "Contact channels", icon: ContactRound },
@@ -119,6 +122,15 @@ function routeFromHash() {
 export default function AdminPage() {
   const [state, setState] = useState<AdminState | null>();
   const [route, setRoute] = useState("overview");
+  // Keep review filters in memory only. Never put source names or private search terms in a URL.
+  const [filters, setFilters] = useState(defaultFilters);
+  function readRoute() {
+    const value = routeFromHash();
+    if (value.startsWith("guides/filter/")) {
+      setFilters({ ...defaultFilters, status: value.split("/")[2] || "" });
+    }
+    setRoute(value);
+  }
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -137,7 +149,7 @@ export default function AdminPage() {
       .catch(() => {
         if (!controller.signal.aborted) setState(null);
       });
-    setRoute(routeFromHash());
+    readRoute();
     function navigate(event: HashChangeEvent) {
       if (
         document.querySelector("[data-unsaved=true]") &&
@@ -146,7 +158,7 @@ export default function AdminPage() {
         window.history.replaceState(window.history.state, "", event.oldURL);
         return;
       }
-      setRoute(routeFromHash());
+      readRoute();
       setMenu(false);
       setError("");
       window.scrollTo(0, 0);
@@ -202,6 +214,7 @@ export default function AdminPage() {
     setBusy(true);
     try {
       await api("logout", {});
+      setFilters(defaultFilters);
       setState(null);
       setMessage("");
       setError("");
@@ -285,7 +298,7 @@ export default function AdminPage() {
               <strong>{current.title}</strong>
             </div>
             <div className="ua-actions">
-              {!isEditor && page !== "models" && page !== "contacts" && (
+              {!isEditor && page !== "test" && page !== "models" && page !== "contacts" && (
                 <Button
                   icon={RefreshCw}
                   variant="quiet"
@@ -307,9 +320,16 @@ export default function AdminPage() {
               </div>
             )}
             {page === "overview" && <Overview />}
-            {page === "documents" && <Documents upload={detail === "upload"} />}
+            {page === "test" && <TestChat />}
+            {page === "documents" && (
+              <Documents upload={detail === "upload"} filters={filters} setFilters={setFilters} />
+            )}
             {page === "guides" &&
-              (isEditor ? <GuideEditor id={detail} issueId={query} /> : <Guides filter={query} />)}
+              (isEditor ? (
+                <GuideEditor id={detail} issueId={query} />
+              ) : (
+                <Guides filters={filters} setFilters={setFilters} />
+              ))}
             {page === "products" && <ProductsPage />}
             {page === "issues" && <Issues />}
             {page === "contacts" && <ContactsPage />}

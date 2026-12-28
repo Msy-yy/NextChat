@@ -165,7 +165,7 @@ function ContactPanel({ catalog, close }: { catalog?: Catalog; close: () => void
       <p>
         {channels.some((c) => c.value)
           ? "Choose an available channel. Nothing is sent automatically."
-          : "This preview uses sample guides. Contact channels are not connected yet."}
+          : "Contact channels are not connected yet."}
       </p>
       <div className="contact-list">
         {channels.map(({ label, value, href, icon: Icon }) => {
@@ -243,7 +243,7 @@ function GuidePanel({
     <aside className="guide" aria-label="Full guide">
       <div className="guide-top">
         <span>
-          <BookOpen size={18} /> Sample guide
+          <BookOpen size={18} /> Troubleshooting guide
         </span>
         <button aria-label="Close guide" className="circle" onClick={close}>
           <X size={21} />
@@ -637,12 +637,14 @@ export default function Support() {
   );
   const suggestions = (
     <div className="suggestions">
-      {prompts.map(({ icon: Icon, text: t }) => (
-        <button key={t} type="button" onClick={() => void send(t)} disabled={reading || busy}>
-          <Icon size={16} />
-          {t}
-        </button>
-      ))}
+      {(catalog?.live ? catalog.topics.map((text) => ({ icon: BookOpen, text })) : prompts).map(
+        ({ icon: Icon, text: t }) => (
+          <button key={t} type="button" onClick={() => void send(t)} disabled={reading || busy}>
+            <Icon size={16} />
+            {t}
+          </button>
+        ),
+      )}
     </div>
   );
   return (
@@ -817,7 +819,7 @@ export default function Support() {
                 {busy && (
                   <div className="working" role="status">
                     <LoaderCircle size={18} />
-                    Checking sample guides…
+                    Checking available guides…
                   </div>
                 )}
               </div>
@@ -844,7 +846,7 @@ export default function Support() {
       <footer className="sup-footer">
         <span>
           <ShieldCheck size={15} />
-          Preview · Sample guides only
+          {catalog?.live ? "Unitree technical support" : "Preview · Sample guides only"}
         </span>
         <div>
           <button onClick={() => setModal("privacy")}>Privacy</button>
@@ -863,11 +865,13 @@ export default function Support() {
         </Modal>
       )}
       {modal === "privacy" && (
-        <Modal title="About this preview" onClose={close}>
-          <p>
-            Use fictional questions and screenshots only. These sample guides are for testing the
-            interface, not for operating or repairing hardware.
-          </p>
+        <Modal title="Privacy and support" onClose={close}>
+          {!catalog?.live && (
+            <p>
+              Use fictional questions and screenshots only. These sample guides are for testing the
+              interface, not for operating or repairing hardware.
+            </p>
+          )}
           <p>
             Chat history stays in this tab until you start a new chat or refresh. Unresolved issues
             may be logged as redacted summaries for review.
@@ -875,7 +879,7 @@ export default function Support() {
           <p>
             {catalog?.vision
               ? "Image analysis is enabled. Images may be processed by the configured vision provider."
-              : "This demo reads screenshot text on your device. Check the extracted text before sending."}{" "}
+              : "We read screenshot text on your device. Check the extracted text before sending."}{" "}
             Do not include serial numbers, private contact details or real service records.
           </p>
         </Modal>

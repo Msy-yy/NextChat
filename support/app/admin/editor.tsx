@@ -42,7 +42,7 @@ function createDraft(issue?: Issue): Entry {
   };
 }
 
-function Preview({ entry }: { entry: Entry }) {
+export function Preview({ entry }: { entry: Entry }) {
   const { state } = useAdmin();
   return (
     <article className="ua-preview ua-stack">
@@ -219,7 +219,8 @@ function StepFields({
       setUploading(false);
     }
   }
-  const custom = step.image?.startsWith("data:");
+  const uploaded = step.image?.startsWith("data:");
+  const sourceImage = step.image?.startsWith("/api/support/media/");
   return (
     <section className="ua-step ua-stack">
       <div className="ua-spread">
@@ -278,7 +279,7 @@ function StepFields({
           Illustration
           <select
             disabled={uploading}
-            value={custom ? "custom" : step.image || ""}
+            value={uploaded ? "custom" : step.image || ""}
             onChange={(e) => {
               setProblem("");
               update({ image: e.target.value || undefined });
@@ -290,7 +291,8 @@ function StepFields({
                 {labelText(name)}
               </option>
             ))}
-            {custom && <option value="custom">Uploaded image</option>}
+            {sourceImage && <option value={step.image}>Source illustration</option>}
+            {uploaded && <option value="custom">Uploaded image</option>}
           </select>
         </label>
         <label className="ua-btn ua-file">
@@ -368,6 +370,7 @@ function EditorForm({ initial, issue }: { initial?: Entry; issue?: Issue }) {
             : "Create a draft from a verified source."
         }
       >
+        {draft.visibility === "internal" && <span className="ua-badge">Internal only</span>}
         {initial && <Status entry={initial} />}
         {live && (
           <a
@@ -429,10 +432,31 @@ function EditorForm({ initial, issue }: { initial?: Entry; issue?: Issue }) {
         <section className="ua-panel ua-source">
           <div className="ua-panel-head">
             <h2>{mode === "source" ? "Source text" : "Guide preview"}</h2>
+            {mode === "source" && initial?.sourceUrl?.startsWith("https://drive.google.com/") && (
+              <a
+                className="ua-link ua-back"
+                href={initial.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                referrerPolicy="no-referrer"
+              >
+                Open original <ArrowUpRight size={14} />
+              </a>
+            )}
           </div>
           <div className="ua-pad ua-stack">
             {mode === "source" ? (
               <>
+                {draft.reviewNotes?.length ? (
+                  <aside className="ua-source-checks">
+                    <strong>Check before publishing</strong>
+                    <ul>
+                      {draft.reviewNotes.map((note) => (
+                        <li key={note}>{note}</li>
+                      ))}
+                    </ul>
+                  </aside>
+                ) : null}
                 <label className="ua-field">
                   Document name
                   <input

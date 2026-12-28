@@ -18,3 +18,10 @@ public/workers
 Dockerfile
 compose.yaml
 .dockerignore
+**/*.pdf
+**/*.docx
+**/*.pptx
+**/drafts.json
+**/figures.json
+**/sections.json
+private-data/

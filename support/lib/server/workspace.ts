@@ -14,12 +14,16 @@ function mapSettings(map: (role: ModelRole) => ModelSetting): Settings {
   return Object.fromEntries(roles.map((role) => [role, map(role)])) as Settings;
 }
 
+export const isLive = process.env.SUPPORT_MODE === "live";
+const samples = new Set(entries.map((entry) => entry.id));
+
 function initial(): Workspace {
+  const initialEntries = isLive ? [] : entries;
   return {
     products: structuredClone(products),
-    entries: structuredClone(entries),
+    entries: structuredClone(initialEntries),
     live: Object.fromEntries(
-      entries
+      initialEntries
         .filter((e) => e.status === "published" && e.visibility === "public")
         .map((e) => [e.id, e.version]),
     ),
@@ -93,6 +97,7 @@ export function released(state: Workspace) {
   const active = new Set(products.map((p) => p.id));
   const guides: Guide[] = [];
   for (const draft of state.entries) {
+    if (isLive && (samples.has(draft.id) || draft.sourceName === "sample-sops.txt")) continue;
     if (draft.visibility !== "public" || draft.status === "withdrawn") continue;
     const revision = state.live[draft.id];
     if (!revision) continue;

@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "prebuild": "node scripts/prepare.mjs",
-    "predev": "node scripts/prepare.mjs"
+    "predev": "node scripts/prepare.mjs",
+    "import:private": "tsx scripts/import-private.ts"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",

@@ -18,10 +18,15 @@ export const storage = database
 
 const stateTable =
   "CREATE TABLE IF NOT EXISTS unitree_preview (id INTEGER PRIMARY KEY, body TEXT NOT NULL)";
+const mediaTable =
+  "CREATE TABLE IF NOT EXISTS unitree_media (id TEXT PRIMARY KEY, jpeg TEXT NOT NULL)";
 const rateTable =
   "CREATE TABLE IF NOT EXISTS unitree_rate (id TEXT PRIMARY KEY, expires BIGINT NOT NULL, hits INTEGER NOT NULL)";
 let db: DatabaseSync | undefined;
 function local() {
+  if (ephemeral && process.env.SUPPORT_MODE === "live") {
+    throw new Error("Configure durable storage for the live environment.");
+  }
   if (db) return db;
   const dir = ephemeral
     ? "/tmp/unitree-support"
@@ -31,6 +36,7 @@ function local() {
   file.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;");
   file.exec(stateTable);
   file.exec(rateTable);
+  file.exec(mediaTable);
   db = file;
   return file;
 }
@@ -50,6 +56,7 @@ async function remote() {
       await tx`SELECT pg_advisory_xact_lock(884318522)`;
       await tx.unsafe(stateTable);
       await tx.unsafe(rateTable);
+      await tx.unsafe(mediaTable);
     })
     .catch((error) => {
       ready = undefined;
@@ -129,4 +136,27 @@ export async function withinRate(id: string, limit: number, seconds: number) {
     .get(id, until, now, now)!;
   if (Number(row.hits) === 1) file.prepare("DELETE FROM unitree_rate WHERE expires <= ?").run(now);
   return Number(row.hits) <= limit;
+}
+
+// Store turn-by-turn illustrations outside the workspace snapshot. The importer
+// writes immutable JPEGs before making the referencing internal drafts available.
+export async function putIllustration(id: string, bytes: Buffer) {
+  const jpeg = bytes.toString("base64");
+  if (database) {
+    const sql = await remote();
+    await sql`INSERT INTO unitree_media (id,jpeg) VALUES (${id},${jpeg}) ON CONFLICT(id) DO NOTHING`;
+  } else {
+    local().prepare("INSERT OR IGNORE INTO unitree_media (id,jpeg) VALUES (?,?)").run(id, jpeg);
+  }
+}
+export async function getIllustration(id: string) {
+  let jpeg: unknown;
+  if (database) {
+    const sql = await remote();
+    const [row] = await sql`SELECT jpeg FROM unitree_media WHERE id=${id}`;
+    jpeg = row?.jpeg;
+  } else {
+    jpeg = local().prepare("SELECT jpeg FROM unitree_media WHERE id=?").get(id)?.jpeg;
+  }
+  return typeof jpeg === "string" ? Buffer.from(jpeg, "base64") : null;
 }

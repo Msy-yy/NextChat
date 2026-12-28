@@ -8,3 +8,12 @@ node_modules/
 next-env.d.ts
 coverage/
 public/workers/
+# Private SOP sources and migration bundles are managed outside git.
+*.pdf
+*.docx
+*.pptx
+drafts.json
+sections.json
+figures.json
+private-data/
+*.sqlite*

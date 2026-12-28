@@ -40,7 +40,11 @@ const step = z.object({
     .string()
     .max(1_500_000)
     .refine(
-      (s) => !s || /^\/guides\/(connect|device|upload|status)\.svg$/.test(s) || image(s),
+      (s) =>
+        !s ||
+        /^\/guides\/(connect|device|upload|status)\.svg$/.test(s) ||
+        /^\/api\/support\/media\/[0-9a-f]{64}$/.test(s) ||
+        image(s),
       "Use a supported step image.",
     )
     .optional(),
@@ -59,6 +63,12 @@ const entry = z.object({
   updatedAt: z.string().max(64),
   source: z.string().max(100_000),
   sourceName: z.string().trim().max(280),
+  reviewNotes: z.array(short).max(16).optional(),
+  sourceUrl: z
+    .string()
+    .max(500)
+    .regex(/^https:\/\/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+\/view(?:#page=\d+)?$/)
+    .optional(),
   section: z.string().trim().max(250),
   visibility: z.enum(["internal", "public"]),
   status: z.enum(["draft", "reviewed", "published", "withdrawn"]),

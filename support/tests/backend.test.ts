@@ -11,7 +11,14 @@ import type { AdminState, Entry } from "../lib/types";
 test("support API: access boundaries, review workflow and handoff queue", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "unitree-support-test-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const key of ["VERCEL", "DATABASE_URL", "APP_ORIGIN", "SESSION_SECRET", "AI_IMPORT"])
+  for (const key of [
+    "SUPPORT_MODE",
+    "VERCEL",
+    "DATABASE_URL",
+    "APP_ORIGIN",
+    "SESSION_SECRET",
+    "AI_IMPORT",
+  ])
     delete process.env[key];
   process.env.SUPPORT_DATA_DIR = dir;
   process.env.ADMIN_PASSWORD = randomBytes(24).toString("hex");

@@ -227,6 +227,13 @@ function candidates(text: string, guides: Guide[]) {
     .filter(({ guide, weight }) => {
       const terms = tokens(fields(guide).join(" "));
       if (logs && (!terms.has("logs") || (logTarget && !terms.has(logTarget)))) return false;
+      if (logs && logTarget) {
+        // An app-log guide may mention a device (and vice versa) in the body.
+        // Prefer the explicit log type in the title over incidental keywords.
+        const title = tokens(guide.title);
+        if (title.has("logs") && title.has("device") !== title.has("app") && !title.has(logTarget))
+          return false;
+      }
       if (
         !logs &&
         words.has("connect") &&
