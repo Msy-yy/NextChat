@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { api } from "../../lib/api";
 import {
   ArrowDown,
   ArrowLeft,
@@ -78,6 +79,24 @@ function Versions({ current, close }: { current: Entry; close: () => void }) {
     .sort((a, b) => b.version - a.version);
   const [selected, setSelected] = useState(history[0]);
   const live = liveVersion(state, current.id);
+  const [revision, setRevision] = useState<Entry>();
+  const [loadError, setLoadError] = useState("");
+  useEffect(() => {
+    if (!selected) return;
+    const controller = new AbortController();
+    setRevision(undefined);
+    setLoadError("");
+    api("revision", { id: selected.id, version: selected.version }, controller.signal)
+      .then((entry) => {
+        if (!controller.signal.aborted) setRevision(entry);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setLoadError("Unable to load this revision. Reopen history to retry.");
+      });
+    return () => controller.abort();
+  }, [selected]);
+  const loaded = revision && revision.id === selected?.id && revision.version === selected?.version;
   return (
     <Modal title="Version history" busy={busy} onClose={close} wide>
       <div className="ua-stack ua-pad">
@@ -108,7 +127,13 @@ function Versions({ current, close }: { current: Entry; close: () => void }) {
               </select>
             </label>
             <div className="ua-version">
-              <Preview entry={selected} />
+              {loaded ? (
+                <Preview entry={revision} />
+              ) : loadError ? (
+                <Notice message={loadError} />
+              ) : (
+                <p role="status">Loading revision…</p>
+              )}
             </div>
             <p className="ua-muted">
               Restoring v{selected.version} creates a new draft.{" "}
@@ -129,6 +154,7 @@ function Versions({ current, close }: { current: Entry; close: () => void }) {
           <Button
             variant="primary"
             icon={RotateCcw}
+            disabled={!loaded}
             busy={busy}
             onClick={async () => {
               if (
@@ -184,7 +210,7 @@ function ProductScope({ ids, onChange }: { ids: string[]; onChange: (ids: string
   );
 }
 
-const illustrations = ["device", "connect", "status", "upload"];
+const illustrations = ["device", "connect", "status", "upload", "app-logs", "device-logs"];
 function StepFields({
   step,
   position,
@@ -348,7 +374,11 @@ function EditorForm({ initial, issue }: { initial?: Entry; issue?: Issue }) {
       )
     )
       return;
-    const entry = { ...draft, keywords: splitTags(keywords), codes: splitTags(codes) };
+    const entry = {
+      ...draft,
+      keywords: splitTags(keywords),
+      codes: splitTags(codes),
+    };
     const result = await commit("save", { entry }, "Draft saved.");
     if (result) {
       setChanged(false);
@@ -514,7 +544,11 @@ function EditorForm({ initial, issue }: { initial?: Entry; issue?: Issue }) {
                   <select
                     aria-label="Visibility"
                     value={draft.visibility}
-                    onChange={(e) => update({ visibility: e.target.value as Entry["visibility"] })}
+                    onChange={(e) =>
+                      update({
+                        visibility: e.target.value as Entry["visibility"],
+                      })
+                    }
                   >
                     <option value="internal">Internal only</option>
                     <option value="public">Public after publishing</option>
@@ -603,7 +637,11 @@ function EditorForm({ initial, issue }: { initial?: Entry; issue?: Issue }) {
                   }));
                 }}
                 move={(by) => moveStep(i, by)}
-                remove={() => update({ steps: draft.steps.filter((_, index) => index !== i) })}
+                remove={() =>
+                  update({
+                    steps: draft.steps.filter((_, index) => index !== i),
+                  })
+                }
               />
             ))}
             {!draft.steps.length && (

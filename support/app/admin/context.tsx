@@ -12,6 +12,7 @@ export type Operation = Exclude<
   | "logout"
   | "testModel"
   | "testTurn"
+  | "revision"
   | "teamLogin"
   | "teamLogout"
 >;

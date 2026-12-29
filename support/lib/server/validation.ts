@@ -42,7 +42,7 @@ const step = z.object({
     .refine(
       (s) =>
         !s ||
-        /^\/guides\/(connect|device|upload|status)\.svg$/.test(s) ||
+        /^\/guides\/(connect|device|upload|status|app-logs|device-logs)\.svg$/.test(s) ||
         /^\/api\/support\/media\/[0-9a-f]{64}$/.test(s) ||
         image(s),
       "Use a supported step image.",
@@ -121,6 +121,26 @@ export const schema = {
   guide: z.object({ id, product: id.optional() }),
   import: z.object({ entries: z.array(entry).min(1).max(50) }),
   save: z.object({ entry }),
+  stageRevisions: z.object({
+    entries: z
+      .array(
+        entry
+          .pick({
+            id: true,
+            version: true,
+            title: true,
+            summary: true,
+            keywords: true,
+            codes: true,
+            steps: true,
+            warning: true,
+            mode: true,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100),
+  }),
   review: batch,
   publish: batch,
   withdraw: batch,

@@ -4,7 +4,8 @@ import { mutate, read, storage, teamMode } from "./persistence";
 import { approvedHosts, prepareSetting, unlockSetting } from "./model-config";
 export { active } from "./model-config";
 
-export type Workspace = AdminState & {
+export type Workspace = Omit<AdminState, "history"> & {
+  history: Entry[];
   live: Record<string, number>;
   seen: Record<string, number>;
   revoked: Record<string, number>;
@@ -60,7 +61,12 @@ export function adminView(state: Workspace): AdminState {
   const { entries, history, issues, live, products, contacts, settings, audit } = state;
   return {
     entries,
-    history,
+    history: history.map(({ id, version, updatedAt, visibility }) => ({
+      id,
+      version,
+      updatedAt,
+      visibility,
+    })),
     issues,
     live,
     products,

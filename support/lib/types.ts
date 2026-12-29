@@ -55,7 +55,7 @@ export type AdminState = {
   live?: Record<string, number>;
   products: Product[];
   entries: Entry[];
-  history: Entry[];
+  history: Pick<Entry, "id" | "version" | "updatedAt" | "visibility">[];
   issues: Issue[];
   contacts: Contacts;
   settings: Settings;
@@ -111,6 +111,7 @@ export type Requests = {
   review: { ids: string[]; versions?: Record<string, number> };
   publish: { ids: string[]; versions?: Record<string, number> };
   withdraw: { ids: string[]; versions?: Record<string, number> };
+  revision: { id: string; version: number };
   rollback: { id: string; version: number };
   product: { product: Product };
   contacts: { contacts: Contacts };
@@ -119,16 +120,18 @@ export type Requests = {
   testTurn: { mode: "private" | "published"; turn: Turn };
   issue: { id: string; status: Issue["status"] };
 };
-export type Result<K extends keyof Requests> = K extends "testModel"
-  ? { ok: true; latencyMs: number }
-  : K extends "testTurn"
-    ? { reply: Reply; diagnostics: string[] }
-    : K extends "catalog" | "teamLogin"
-      ? Catalog
-      : K extends "turn"
-        ? Reply
-        : K extends "guide"
-          ? { guide: Guide; related: Guide[] }
-          : K extends "logout" | "teamLogout"
-            ? { ok: true }
-            : AdminState;
+export type Result<K extends keyof Requests> = K extends "revision"
+  ? Entry
+  : K extends "testModel"
+    ? { ok: true; latencyMs: number }
+    : K extends "testTurn"
+      ? { reply: Reply; diagnostics: string[] }
+      : K extends "catalog" | "teamLogin"
+        ? Catalog
+        : K extends "turn"
+          ? Reply
+          : K extends "guide"
+            ? { guide: Guide; related: Guide[] }
+            : K extends "logout" | "teamLogout"
+              ? { ok: true }
+              : AdminState;

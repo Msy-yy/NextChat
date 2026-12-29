@@ -1,4 +1,14 @@
-> **[Unitree Support · English preview](./support/README.md)** — Run and deploy the support portal from `support/`. The root project remains NextChat.
+# Unitree Support
+
+[Support portal](https://unitree-support.vercel.app/) · [中文使用与运维说明](./support/USAGE.zh-CN.md) · [Application](./support/) · [Installation and Docker](./support/README.md)
+
+The English support portal runs from `support/` on Node.js 24. The main branch contains the release source. The connected Vercel project deploys production from `feat/unitree-support-preview` and keeps `team-testing` separate. Customer guides and media are managed through the authenticated workspace. Deploying code does not publish drafts.
+
+---
+
+## Original NextChat project
+
+The repository root continues to run the upstream app.
 
 <div align="center">
 

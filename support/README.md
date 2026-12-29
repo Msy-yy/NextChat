@@ -1,5 +1,9 @@
 # Unitree Support · English portal
 
+[中文使用与运维说明](./USAGE.zh-CN.md) · [Customer portal](https://unitree-support.vercel.app/)
+
+Release source is maintained on `main`. Promote the approved commit to the production branch for deployment. Preserve `team-testing` for restricted previews. Live customer content is loaded from PostgreSQL. This source tree contains no private knowledge base, team passphrase or production credentials.
+
 Run this app from `support/`. The repository root still runs the original NextChat application. This separate Next.js entry point reuses NextChat's chat cancellation controller and adapts its client-side image handling. Its server handles all knowledge access so the customer bundle never needs administrator credentials or the internal library.
 
 **In preview mode, use fictional data only.** The included procedures describe a simulated mobile app. Never use them to operate or repair hardware. This preview contains no customer documents or live contact destinations.
@@ -80,7 +84,7 @@ Send the preview link and team password separately. To end a test, revoke the sh
 5. Verify counts in **Documents** and **Guides**. In **Test chat**, the signed-in administrator can simulate questions against all current revisions including unverified drafts. The default **Local · drafts** mode runs entirely in your browser. The optional AI modes are described below. Tests never publish content or record a customer issue. Check each source, image, warning, model and sensitive reference. Explicitly set appropriate guides to public, save, review and publish. Check anonymous results in a separate session. Withdraw any guide needing correction.
 6. Keep a secure database backup. Before a production cutover, verify a new deployment can still read drafts, images and published revisions. Rotate passwords independently of the stable session secret. Connect real contact channels before inviting customers.
 
-The workspace stores its versioned text snapshot atomically. Imported illustrations are stored separately in the database and served with access checks against current releases. Admin lists display at most 100 entries per page. Request bodies are capped at 4 MB, and the workspace snapshot sent to the editor is limited to 3.4 MB before audit and issue data. Move to database-backed pagination before scaling beyond this limit.
+The workspace stores its versioned text snapshot atomically. The admin workspace returns a revision index. Opening a version loads the selected record through a separate authenticated request. An authenticated maintainer may stage up to 100 existing internal drafts with the `stageRevisions` operation. This preserves source attribution, requires the current version, and never reviews or publishes them. Imported illustrations are stored separately in the database and served with access checks against current releases. Admin lists display at most 100 entries per page. Request bodies are capped at 4 MB, and the workspace snapshot sent to the editor is limited to 3.4 MB before audit and issue data. Move to database-backed pagination before scaling beyond this limit.
 
 ## Matching and privacy
 

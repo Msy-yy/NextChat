@@ -43,7 +43,12 @@ const prompts = [
   { icon: Wifi, text: "Fix a connection issue" },
   { icon: BatteryMedium, text: "Check battery status" },
 ];
-type Message = { text: string; picture?: string; reply?: Reply; error?: boolean };
+type Message = {
+  text: string;
+  picture?: string;
+  reply?: Reply;
+  error?: boolean;
+};
 type Article = { guide: Guide; related: Guide[] };
 const errorText = (err: unknown) =>
   err instanceof Error ? err.message : "Unable to connect. Please try again.";
@@ -237,6 +242,7 @@ function GuidePanel({
   team,
   products,
   onGuide,
+  contact,
   close,
   zoom,
 }: {
@@ -244,6 +250,7 @@ function GuidePanel({
   team?: boolean;
   products: Product[];
   onGuide: (id: string) => void;
+  contact: () => void;
   close: () => void;
   zoom: (src: string) => void;
 }) {
@@ -302,6 +309,11 @@ function GuidePanel({
           </li>
         ))}
       </ol>
+      {!team && (
+        <button className="primary" onClick={contact}>
+          <Headphones size={17} /> Contact support
+        </button>
+      )}
       {related.length > 0 && (
         <section className="more-guides">
           <h3>Related guides</h3>
@@ -911,7 +923,11 @@ function Chat({ initial, signOut }: { initial: Catalog; signOut: () => void }) {
                           ))}
                         </div>
                       )}
-                      {r.kind === "contact" && (
+                      {(r.kind === "contact" ||
+                        (g &&
+                          /\b(?:support|service team|service center|after-sales)\b/i.test(
+                            g.summary + " " + (g.warning || ""),
+                          ))) && (
                         <button className="primary" onClick={() => showModal("contact")}>
                           <Headphones size={17} />
                           Contact support
@@ -1014,6 +1030,7 @@ function Chat({ initial, signOut }: { initial: Catalog; signOut: () => void }) {
               team={catalog.team}
               close={closeGuide}
               products={products}
+              contact={() => showModal("contact")}
               onGuide={(id) => void openGuide(id, product)}
               zoom={zoom}
             />

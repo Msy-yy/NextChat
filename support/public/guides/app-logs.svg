@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="302" viewBox="0 0 400 302"
+     role="img" aria-labelledby="title description" font-family="Inter, Arial, sans-serif"
+     stroke-linecap="round" stroke-linejoin="round">
+  <title id="title">Uploading app logs</title>
+  <desc id="description">From your profile, tap About App, then Upload Logs. Open the date list and choose the day the issue occurred. Tap OK to upload the app logs.</desc>
+  <rect width="400" height="302" rx="18" fill="#ECF4FF"/>
+  <rect x="8" y="8" width="384" height="286" rx="13" fill="#FFFFFF"/>
+  <g stroke="#90B6ED" stroke-width="2.5" fill="none">
+    <path d="M44 71v16m-5-5 5 5 5-5M44 141v16m-5-5 5 5 5-5M44 211v16m-5-5 5 5 5-5"/>
+  </g>
+  <g fill="#EAF2FF">
+    <circle cx="44" cy="46" r="23"/>
+    <circle cx="44" cy="116" r="23"/>
+    <circle cx="44" cy="186" r="23"/>
+  </g>
+  <g stroke="#1559D4" stroke-width="2.3" fill="none">
+    <circle cx="44" cy="40" r="6"/>
+    <path d="M33 57v-2q0-6 11-6t11 6v2"/>
+    <rect x="31" y="105" width="26" height="22" rx="4"/>
+    <path d="M36 112h7m-7 7h5m6-4 3 3 3-3"/>
+    <rect x="32" y="175" width="24" height="23" rx="4"/>
+    <path d="M38 172v6m12-6v6m-18 4h24m-17 8 3 3 7-7"/>
+  </g>
+  <circle cx="44" cy="256" r="23" fill="#1559D4"/>
+  <path d="M37 263a7 7 0 0 1-1-14 9 9 0 0 1 17 2 6 6 0 0 1-1 12M44 268v-15m-5 5 5-5 5 5"
+        fill="none" stroke="#FFFFFF" stroke-width="2.3"/>
+  <g fill="#10243E" font-size="23" font-weight="700">
+    <text x="82" y="42">Open your profile</text>
+    <text x="82" y="112">Tap Upload Logs</text>
+    <text x="82" y="182">Select the date</text>
+    <text x="82" y="252" fill="#1559D4">Tap OK</text>
+  </g>
+  <g fill="#39516F" font-size="20">
+    <text x="82" y="66">Tap About App.</text>
+    <text x="82" y="136">Open the date list.</text>
+    <text x="82" y="206">Choose the day of the issue.</text>
+    <text x="82" y="276">This uploads the app logs.</text>
+  </g>
+</svg>

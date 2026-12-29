@@ -15,21 +15,25 @@ import {
 
 export async function catalog(): Promise<Catalog> {
   const state = await loadWorkspace();
+  const titles = isLive
+    ? released(state)
+        .guides.map((g) => g.title)
+        .filter((t) => t.length <= 58)
+    : [];
+  const prompts = [
+    /upload app logs/i,
+    /upload (?:device|robot) logs/i,
+    /wi-fi setup fails at step 1/i,
+  ]
+    .map((pattern) => titles.find((title) => pattern.test(title)))
+    .filter((title): title is string => !!title);
   return {
     products: state.products.filter((p) => p.active),
     contacts: state.contacts,
     vision: active(state.settings.vision),
     aiText: [state.settings.chat, state.settings.embedding, state.settings.rerank].some(active),
     live: isLive,
-    topics: isLive
-      ? [
-          ...new Set(
-            released(state)
-              .guides.map((g) => g.title)
-              .filter((t) => t.length <= 58),
-          ),
-        ].slice(0, 3)
-      : [],
+    topics: [...new Set([...prompts, ...titles])].slice(0, 3),
   };
 }
 

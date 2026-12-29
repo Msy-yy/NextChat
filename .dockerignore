@@ -95,3 +95,6 @@ Thumbs.db
 # secret key
 *.key
 *.key.pub
+
+# The support portal has its own isolated build context.
+/support/

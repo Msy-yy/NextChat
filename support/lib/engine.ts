@@ -168,6 +168,9 @@ function score(text: string, words: Set<string>, guide: Guide) {
   // Shared nouns are not enough evidence for a different task. A guide about
   // reading a field, for example, is not a procedure for changing the field.
   const unfiltered = normalize(fields(guide).join(" "));
+  // Connectivity alone is never a request for a remote firmware session.
+  if (/\bota\b/.test(normalize(guide.title)) && !/\b(ota|firmware|upgrade|update)\b/.test(text))
+    return 0;
   if ([...words].some((w) => specific.has(w) && !phrase(unfiltered, w))) return 0;
   if (
     /\b(?:cant|cannot|wont|doesnt|not|how to|how do i) charge\b/.test(text) &&
@@ -209,6 +212,18 @@ function candidates(text: string, guides: Guide[]) {
   if (/\b(?:[a-z]+\d+\w*|(?:code|error) ?\d+|\d{3,})\b/.test(codeText)) return [];
 
   const words = tokens(text);
+  // Do not let an incidental "logs" keyword on an unrelated procedure
+  // outrank the two log types when the customer has not specified which.
+  if (
+    words.has("logs") &&
+    [...words].every((word) => ["logs", "upload", "collect"].includes(word))
+  ) {
+    const uploads = guides.filter((guide) => {
+      const title = tokens(guide.title);
+      return title.has("logs") && title.has("upload") && (title.has("app") || title.has("device"));
+    });
+    if (uploads.length) return uploads;
+  }
   const ranked = guides
     .map((guide) => ({ guide, weight: score(text, words, guide) }))
     .filter((r) => r.weight > 0)
@@ -272,9 +287,9 @@ export function relatedGuides(guide: Guide, product: string | undefined, guides:
 }
 
 const safety =
-  /\b(smok\w*|overheat\w*|very hot|too hot|on fire|burn\w*|sparks?|swoll\w*|swelling|leaking|damage\w*|danger\w*|emergency|injur\w*|disassembl\w*|dismantl\w*|repair\w*|rewir\w*|calibrat\w*|take apart|bypass|disable safety|factory reset|uncontrolled|unexpected (?:movement|motion)|abnormal (?:movement|motion)|wont stop|cannot stop|out of control)\b/;
+  /\b(smok\w*|overheat\w*|very hot|too hot|on fire|burn\w*|sparks?|swoll\w*|swelling|leaking|damage\w*|danger\w*|emergency|injur\w*|disassembl\w*|dismantl\w*|repair\w*|rewir\w*|calibrat\w*|take apart|bypass|disable safety|factory reset|uncontrolled|unexpected (?:movement|motion)|abnormal (?:movement|motion)|wont stop|cannot stop|cant stop|out of control|electric(?:al)? shock|electric(?:al)? leakage|short circuit\w*|running away|(?:mov(?:es|ing)|walk(?:s|ing)|run(?:s|ning)) (?:on its own|by itself)|fell over|has fallen)\b/;
 const human =
-  /\b(human|agent|person|technician|representative|customer service|contact|technical support|talk to support|live support|phone number|whatsapp|wechat)\b/;
+  /\b(human|agent|person|technician|representative|customer service|contact|technical support|talk to support|live support|phone number|whatsapp|wechat|tickets?|work orders?|support email|email support)\b/;
 export function requiresHandoff(turn: Turn) {
   const text = normalize(turn.text);
   return turn.action === "contact" || human.test(text) || safety.test(text);
@@ -448,9 +463,17 @@ export function reply(
   const eligible = product ? published.filter((g) => applies(g, product)) : published;
   const picked =
     action === "choose" && turn.choice?.startsWith("guide:") ? turn.choice.slice(6) : "";
+  // A complete published title can itself contain numbers or component
+  // names. Only prefer an exact match after safety and product checks.
+  const exact = eligible.filter((guide) => {
+    const title = normalize(guide.title);
+    return title === question || (!pending && title === text);
+  });
   const matches = picked
     ? candidates(pending, eligible).filter((g) => g.id === picked)
-    : candidates(question, eligible);
+    : exact.length
+      ? exact
+      : candidates(question, eligible);
   if (!matches.length) {
     if (turn.askProduct && !product && eligible.some((g) => g.products.length)) {
       return ask(

@@ -10,7 +10,11 @@ const ask = (text: string, input: Partial<Turn> = {}) =>
 function choose(previous: Reply, label: string) {
   const option = previous.options?.find((x) => x.label === label);
   assert.ok(option, "Expected an option for " + label);
-  return ask(label, { context: previous.context, action: "choose", choice: option.value });
+  return ask(label, {
+    context: previous.context,
+    action: "choose",
+    choice: option.value,
+  });
 }
 
 test("homepage questions preserve the topic through model selection", () => {
@@ -145,14 +149,25 @@ test("private, draft and withdrawn entries are absent even if raw records reach 
     JSON.stringify(result),
     /sourceName|source"|visibility|SENTINEL|Demo support handbook/,
   );
-  const hidden: Entry = { ...entries[0], id: "revoked", status: "withdrawn", codes: ["REV-90"] };
+  const hidden: Entry = {
+    ...entries[0],
+    id: "revoked",
+    status: "withdrawn",
+    codes: ["REV-90"],
+  };
   const guides = [hidden, { ...entries[0], id: "staff", visibility: "internal" as const }];
   assert.equal(reply({ text: "G1 REV-90" }, products, guides).kind, "contact");
   assert.deepEqual(relatedGuides(entries[0], "g1", guides), []);
 });
 
 test("new product and guide come entirely from catalog metadata", () => {
-  const fresh = { id: "x9", name: "X9", series: "Test", active: true, aliases: ["Nimbus"] };
+  const fresh = {
+    id: "x9",
+    name: "X9",
+    series: "Test",
+    active: true,
+    aliases: ["Nimbus"],
+  };
   const guide: Entry = {
     ...entries[0],
     id: "new-guide",
@@ -181,7 +196,10 @@ test("new product and guide come entirely from catalog metadata", () => {
 });
 
 test("server suggestions require a confirmed model, an eligible public guide and a separate user choice", () => {
-  const turn = { text: "G1 unfamiliar issue error 555", suggestedGuide: "app-connection" };
+  const turn = {
+    text: "G1 unfamiliar issue error 555",
+    suggestedGuide: "app-connection",
+  };
   const hint = reply(turn, products, entries);
   assert.equal(hint.kind, "clarify");
   assert.equal(hint.guide, undefined);
@@ -203,7 +221,9 @@ test("server suggestions require a confirmed model, an eligible public guide and
 
 test("changing the model in prose rechecks applicability and preserves only the new question", () => {
   const first = ask("G1 device logs");
-  const change = ask("Actually check the A2 controller connection", { context: first.context });
+  const change = ask("Actually check the A2 controller connection", {
+    context: first.context,
+  });
   assert.equal(change.kind, "clarify");
   assert.equal(change.guide, undefined);
   const result = choose(change, "A2");
@@ -234,4 +254,60 @@ test("log titles outrank incidental device mentions in imported keywords", () =>
   assert.equal(query("G1 upload device logs").guide?.id, "robot-upload");
   assert.equal(query("G1 upload app logs").guide?.id, "app-upload");
   assert.equal(query("G1 upload logs").kind, "clarify");
+});
+
+test("published titles with numeric component names respect scope, risk and unknown codes", () => {
+  const title = "Check the PC2 network link at 100 Mbps";
+  const guide = {
+    ...entries[0],
+    id: "network-link",
+    products: ["g1"],
+    title,
+    codes: [],
+  };
+  const answer = (text: string, product = "g1") => reply({ text, product }, products, [guide]);
+  assert.equal(answer(title).guide?.id, guide.id);
+  assert.equal(answer(title, "h2").guide, undefined);
+  assert.equal(answer(title + " error XYZ-980").kind, "contact");
+  assert.equal(answer(title + " overheating").reason, "Safety concern");
+  const risk = { ...guide, title: "Battery overheating" };
+  assert.equal(reply({ text: risk.title, product: "g1" }, products, [risk]).kind, "contact");
+});
+
+test("unexpected movement and electrical hazards always route to support", () => {
+  for (const text of [
+    "My robot is running away",
+    "I can't stop it",
+    "It starts walking by itself",
+    "G1 fell over",
+    "robot moves on its own",
+    "battery short circuit",
+    "electrical shock",
+  ]) {
+    assert.equal(ask(text).reason, "Safety concern", text);
+  }
+  const update = {
+    ...entries[0],
+    id: "assisted",
+    products: ["h2"],
+    title: "Assisted OTA firmware update",
+    keywords: ["Internet remote connection", "Wi-Fi"],
+    codes: [],
+  };
+  const answer = reply({ text: "How to connect Wi-Fi?", product: "h2" }, products, [update]);
+  assert.equal(answer.guide, undefined);
+});
+
+test("generic log questions ignore unrelated procedures and ticket requests go to support", () => {
+  const guides = [
+    { ...entries[0], id: "audio", title: "No speaker output", keywords: ["logs", "upload logs"] },
+    ...entries.slice(0, 2),
+  ];
+  for (const text of ["G1 logs", "G1 upload logs"]) {
+    const result = reply({ text }, products, guides);
+    assert.equal(result.kind, "clarify");
+    assert.deepEqual(result.options?.map((o) => o.label).sort(), ["App logs", "Device logs"]);
+  }
+  for (const text of ["Create a work order", "I need to submit a ticket for G1 device logs"])
+    assert.equal(ask(text).reason, "Requested support");
 });

@@ -154,6 +154,34 @@ function apply(state: Workspace, op: string, data: unknown) {
       trace(state, "Drafts imported", entries.length + " draft(s)");
       break;
     }
+    case "stageRevisions": {
+      // A publication candidate is always a new draft. Keep the source, model
+      // scope and history on the server, regardless of the client payload.
+      const { entries } = parse(schema.stageRevisions, data);
+      const seen = new Set<string>();
+      for (const candidate of entries) {
+        const original = state.entries.find((e) => e.id === candidate.id);
+        if (
+          !original ||
+          seen.has(candidate.id) ||
+          original.version !== candidate.version ||
+          original.status !== "draft" ||
+          original.visibility !== "internal" ||
+          state.live[original.id]
+        )
+          conflict();
+        seen.add(candidate.id);
+        const revision = saveRevision(state, {
+          ...original,
+          ...candidate,
+          warning: candidate.warning,
+          visibility: "public",
+        });
+        readyForReview(state, revision);
+      }
+      trace(state, "Public drafts prepared", entries.length + " revisions awaiting review");
+      break;
+    }
     case "save": {
       const entry = saveRevision(state, parse(schema.save, data).entry);
       trace(state, "Draft saved", entry.id + " v" + entry.version + " · " + entry.visibility);
@@ -200,6 +228,14 @@ function apply(state: Workspace, op: string, data: unknown) {
 }
 
 export async function administrativeOperation(op: string, data: unknown, token: string) {
+  if (op === "revision") {
+    const snapshot = await loadWorkspace();
+    assertAdmin(snapshot, token);
+    const { id, version } = parse(schema.rollback, data);
+    const revision = snapshot.history.find((item) => item.id === id && item.version === version);
+    if (!revision) throw new SupportError("Revision not found.", 404);
+    return revision;
+  }
   if (op === "testModel" || op === "testTurn") {
     const snapshot = await loadWorkspace();
     assertAdmin(snapshot, token);
@@ -249,7 +285,7 @@ export async function administrativeOperation(op: string, data: unknown, token: 
     // Bound preview responses to the deployment transport limit. Reserve room
     // for issues and audit data to avoid locking administrators out.
     if (
-      ["save", "import", "rollback", "product"].includes(op) &&
+      ["save", "import", "stageRevisions", "rollback", "product"].includes(op) &&
       Buffer.byteLength(JSON.stringify({ ...view, audit: [], issues: [] })) > 3_400_000
     ) {
       throw new SupportError(
