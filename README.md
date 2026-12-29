@@ -2,7 +2,7 @@
 
 [Support portal](https://unitree-support.vercel.app/) · [中文使用与运维说明](./support/USAGE.zh-CN.md) · [Application](./support/) · [Installation and Docker](./support/README.md)
 
-The English support portal runs from `support/` on Node.js 24. The main branch contains the release source. The connected Vercel project deploys production from `feat/unitree-support-preview` and keeps `team-testing` separate. Customer guides and media are managed through the authenticated workspace. Deploying code does not publish drafts.
+The English support portal runs from `support/` on Node.js 24. The Vercel production branch is `main`. Before opening a release PR, check which repository is connected in the Vercel project’s Git settings. Keep `team-testing` separate for restricted previews. Customer guides and media are managed through the authenticated workspace. Deploying code does not publish drafts.
 
 ---
 

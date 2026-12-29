@@ -2,7 +2,7 @@
 
 [中文使用与运维说明](./USAGE.zh-CN.md) · [Customer portal](https://unitree-support.vercel.app/)
 
-Release source is maintained on `main`. Promote the approved commit to the production branch for deployment. Preserve `team-testing` for restricted previews. Live customer content is loaded from PostgreSQL. This source tree contains no private knowledge base, team passphrase or production credentials.
+Pushes and merges to `main` in the Git repository connected to Vercel trigger production builds. Check the connected repository in Vercel before submitting changes. Preserve `team-testing` for restricted previews. Live customer content is loaded from PostgreSQL. This source tree contains no private knowledge base, team passphrase or production credentials.
 
 Run this app from `support/`. The repository root still runs the original NextChat application. This separate Next.js entry point reuses NextChat's chat cancellation controller and adapts its client-side image handling. Its server handles all knowledge access so the customer bundle never needs administrator credentials or the internal library.
 
@@ -77,7 +77,7 @@ Send the preview link and team password separately. To end a test, revoke the sh
 
 ## Private review and production
 
-1. Set the production branch to the branch that contains this app, currently `feat/unitree-support-preview`. Set the Vercel project's Root Directory to `support` with the Next.js preset and Node 24. Connect the existing GitHub repository using the Vercel Git integration. A push to the selected production branch should trigger a release. Keep GitHub fork protection enabled and give preview deployments separate data and secrets. Do not point a production project at a branch that lacks this directory.
+1. For this repository layout, select `main` as the production branch. Set the Vercel project's Root Directory to `support` with the Next.js preset and Node 24. Connect the existing GitHub repository using the Vercel Git integration. A push to the selected production branch should trigger a release. Keep GitHub fork protection enabled and give preview deployments separate data and secrets. Do not point a production project at a branch that lacks this directory.
 2. Use an empty dedicated database. Set `SUPPORT_MODE=live`, `DATABASE_URL`, `SESSION_SECRET` and `ADMIN_PASSWORD` in the production environment before deployment. A live Vercel app refuses ephemeral storage. Production starts with product metadata only and excludes the bundled demo IDs from customer results. Keep the mode and database consistent for all deployments. Multiple projects must not share the same database.
 3. From a trusted private machine with Node 24, run `npm ci` inside this directory. Keep source documents and extracted packages outside the checkout. A package contains a `drafts.json` array matching the Entry schema and optionally a `media/` directory of JPEG files named by SHA-256 digest. A step references `/api/support/media/<digest>`. Only internal drafts with explicit products and source text are accepted. Original Drive links and review notes are administrator-only metadata.
 4. Run `npm run import:private -- /absolute/path/to/package --check` to validate before writing. In the shell, supply `SUPPORT_MODE=live` and the target `DATABASE_URL` securely, or an explicit `SUPPORT_DATA_DIR` for local SQLite. Then run `npm run import:private -- /absolute/path/to/package`. The importer skips existing IDs to protect manual edits. It never publishes drafts and does not call external models. This data step is separate from Git builds.

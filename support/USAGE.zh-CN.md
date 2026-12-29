@@ -95,8 +95,8 @@
 
 ### Vercel 正式环境
 
-- 本项目在 GitHub 的 `main` 分支保存审核通过的正式版本。Vercel 的生产分支为 `feat/unitree-support-preview`。只更新 `main` 不会替换正式站，正式发布时再将生产分支快进到已核准的 `main` 提交。若两条分支已经分叉，先核对差异并完成合并审核，不要强制推送。
-- Root Directory 设为 `support`，框架选 Next.js，运行时选 Node.js 24，使用项目默认安装和构建命令。
+- Vercel 的生产分支为 `main`。提交前在 Vercel 的 **Settings → Git** 确认当前关联的仓库。建议从该仓库的 `main` 创建功能分支，验证后发起 Pull Request。合并到 `main` 或直接推送应用改动会触发生产构建。构建成功后核对线上提交和版本，无需再同步旧的预览分支。
+- 使用本仓库时，Root Directory 设为 `support`。若独立仓库的根目录已包含应用的 `package.json`，保留默认的仓库根目录。框架选 Next.js，运行时选 Node.js 24，使用项目默认安装和构建命令。
 - 在 Production 单独设置 `SUPPORT_MODE=live`、专用 PostgreSQL 的 `DATABASE_URL`、高强度 `ADMIN_PASSWORD` 及独立、稳定的 `SESSION_SECRET`。该密钥用于保护会话和已保存的模型凭据，须与数据库分开备份。
 - `team-testing` 分支仅在对应 Preview 范围设置 `SUPPORT_MODE=team`、独立的 `TEAM_PASSWORD`、`SESSION_SECRET` 和权限受限的 `TEAM_DATABASE_URL`。具体表结构与授权见 [英文部署文档](README.md#read-only-team-testing)。不要给所有预览分支提供生产凭据。
 - 推送后在 Vercel **Deployments** 核对项目、分支、提交与 **Ready** 状态。分别检查首页能否加载产品、后台能否读取指南、客户能否查看已批准版本。静态首页可打开并不能说明数据库连接成功。
