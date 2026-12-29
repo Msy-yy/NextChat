@@ -1,5 +1,7 @@
 # Unitree Support
 
+**Unitree Support has moved to [Msy-yy/Msy-yy-unitree-support](https://github.com/Msy-yy/Msy-yy-unitree-support).** Open support pull requests in the [standalone repository](https://github.com/Msy-yy/Msy-yy-unitree-support/blob/main/CONTRIBUTING.md). This copy is retained for reference. Production now follows the new repository’s `main` branch.
+
 [Support portal](https://unitree-support.vercel.app/) · [中文使用与运维说明](./support/USAGE.zh-CN.md) · [Application](./support/) · [Installation and Docker](./support/README.md)
 
 The English support portal runs from `support/` on Node.js 24. The Vercel production branch is `main`. Before opening a release PR, check which repository is connected in the Vercel project’s Git settings. Keep `team-testing` separate for restricted previews. Customer guides and media are managed through the authenticated workspace. Deploying code does not publish drafts.

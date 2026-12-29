@@ -1,5 +1,7 @@
 # Unitree Support · English portal
 
+**Unitree Support has moved to [Msy-yy/Msy-yy-unitree-support](https://github.com/Msy-yy/Msy-yy-unitree-support).** Open support pull requests in the [standalone repository](https://github.com/Msy-yy/Msy-yy-unitree-support/blob/main/CONTRIBUTING.md). This copy is retained for reference. Production now follows the new repository’s `main` branch.
+
 [中文使用与运维说明](./USAGE.zh-CN.md) · [Customer portal](https://unitree-support.vercel.app/)
 
 Pushes and merges to `main` in the Git repository connected to Vercel trigger production builds. Check the connected repository in Vercel before submitting changes. Preserve `team-testing` for restricted previews. Live customer content is loaded from PostgreSQL. This source tree contains no private knowledge base, team passphrase or production credentials.

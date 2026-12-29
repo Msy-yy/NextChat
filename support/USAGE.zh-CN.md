@@ -1,5 +1,7 @@
 # Unitree Support 使用与运维说明
 
+**维护入口已迁移至[独立仓库](https://github.com/Msy-yy/Msy-yy-unitree-support)。** 请在新仓库提交变更并查阅[最新使用说明](https://github.com/Msy-yy/Msy-yy-unitree-support/blob/main/USAGE.zh-CN.md)。当前目录保留原始版本，更新这里的代码不会触发正式站部署。
+
 [正式站](https://unitree-support.vercel.app/) · [管理后台](https://unitree-support.vercel.app/admin) · [试问指南](https://unitree-support.vercel.app/admin#test) · [G1 日志示例](https://unitree-support.vercel.app/?guide=sop-g1-1-1-1&product=g1)
 
 1.0 版包含 286 个客户可查的英文主题，覆盖 G1、H2、R1、A2 和 A2W。20 个安全事项在技术负责人核实前只提供现象、风险提示和联系支持的指引。待核参数和未获准对外展示的原图未纳入客户版。请从后台 **History** 按需查看原始内部版本，保留内部可见性。审核通过后在客户版上补充经确认的步骤。
